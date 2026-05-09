@@ -1,66 +1,160 @@
 import React, { useState } from 'react';
 import useStore from '../store/useStore';
 import { GRUPOS_INVENTARIO, CASAS, CATEGORIAS } from '../data/initialData';
-import { Search, Plus, ChevronRight, ChevronDown, X, Trash2, Edit3, Package, FolderOpen, Folder, Image } from 'lucide-react';
+import { Search, Plus, X, Trash2, Image, Eye, EyeOff, GripVertical } from 'lucide-react';
 import ConfirmModal from '../components/shared/ConfirmModal';
 import Toast from '../components/shared/Toast';
+import {
+  DndContext, closestCenter, PointerSensor, useSensor, useSensors,
+} from '@dnd-kit/core';
+import {
+  SortableContext, verticalListSortingStrategy, arrayMove, useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 
 const SAUDE_CONFIG = {
-  '🟢': { label: 'Operante', bg: 'rgba(57,255,20,0.1)', border: 'rgba(57,255,20,0.25)', color: '#39FF14', dot: '#39FF14' },
-  '🟡': { label: 'Avariado', bg: 'rgba(255,215,0,0.1)', border: 'rgba(255,215,0,0.25)', color: '#FFD700', dot: '#FFD700' },
-  '🔴': { label: 'Inoperante', bg: 'rgba(255,70,70,0.1)', border: 'rgba(255,70,70,0.25)', color: '#ff5050', dot: '#ff5050' },
-  '⚪': { label: 'Inativo', bg: 'rgba(255,255,255,0.04)', border: 'rgba(255,255,255,0.1)', color: 'var(--text3)', dot: '#555' },
+  '🟢': { label: 'Operante',   bg: 'rgba(57,255,20,0.1)',  border: 'rgba(57,255,20,0.25)',  color: '#39FF14', dot: '#39FF14' },
+  '🟡': { label: 'Avariado',   bg: 'rgba(255,215,0,0.1)', border: 'rgba(255,215,0,0.25)', color: '#FFD700', dot: '#FFD700' },
+  '🔴': { label: 'Inoperante', bg: 'rgba(255,70,70,0.1)',  border: 'rgba(255,70,70,0.25)',  color: '#ff5050', dot: '#ff5050' },
+  '⚪': { label: 'Inativo',    bg: 'rgba(255,255,255,0.04)', border: 'rgba(255,255,255,0.1)', color: 'var(--text3)', dot: '#555' },
 };
 
-export default function InventarioApp() {
+const CASAS_CONFIG = {
+  C01: { nome: 'Casa 01', cor: '#FF007F', bg: 'rgba(255,0,127,0.08)', border: 'rgba(255,0,127,0.25)' },
+  C02: { nome: 'Casa 02', cor: '#007FFF', bg: 'rgba(0,127,255,0.08)',  border: 'rgba(0,127,255,0.25)' },
+};
+
+// Componente sortável de item individual
+function SortableEqItem({ eq, editMode, onClick }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: eq.id });
+  const sConf = SAUDE_CONFIG[eq.status_saude] || SAUDE_CONFIG['⚪'];
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        ...style,
+        display: 'grid',
+        gridTemplateColumns: editMode ? '20px 36px 1fr auto' : '36px 1fr auto',
+        gap: 10, padding: '8px 16px',
+        cursor: editMode ? 'grab' : 'pointer',
+        alignItems: 'center',
+        transition: 'background 0.15s',
+      }}
+      onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.04)'}
+      onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+      onClick={editMode ? undefined : () => onClick(eq)}
+    >
+      {editMode && (
+        <div {...attributes} {...listeners} style={{ color: 'var(--text3)', display: 'flex', cursor: 'grab' }}>
+          <GripVertical size={14} />
+        </div>
+      )}
+      {/* Thumbnail */}
+      <div style={{
+        width: 36, height: 36, borderRadius: 6, flexShrink: 0,
+        background: 'rgba(255,255,255,0.05)',
+        border: '1px solid var(--border)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        overflow: 'hidden',
+      }}>
+        {eq.foto_equipamento
+          ? <img src={eq.foto_equipamento} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          : <Image size={14} color="var(--text3)" />
+        }
+      </div>
+      {/* Nome + ID */}
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {eq.nome_modelo}
+        </div>
+        <code style={{ fontSize: 10, color: 'var(--text3)' }}>{eq.id}</code>
+      </div>
+      {/* Status badge */}
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0,
+        background: sConf.bg, border: `1px solid ${sConf.border}`,
+        color: sConf.color, padding: '3px 8px', borderRadius: 8,
+        fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
+      }}>
+        <span style={{ width: 6, height: 6, borderRadius: '50%', background: sConf.dot, boxShadow: `0 0 6px ${sConf.dot}`, flexShrink: 0 }} />
+        {sConf.label}
+      </div>
+    </div>
+  );
+}
+
+export default function InventarioApp({ editMode = false }) {
   const { equipamentos, addEquipamento, updateEquipamento, updateSaude, moverEquipamento, removeEquipamento } = useStore();
-  const [search, setSearch] = useState('');
-  const [selectedFolder, setSelectedFolder] = useState('cameras');
-  const [viewMode, setViewMode] = useState('lista'); // 'lista' | 'icones' | 'detalhes'
-  const [selectedItems, setSelectedItems] = useState([]);
-  const [editingEq, setEditingEq] = useState(null);
+  const [search, setSearch]           = useState('');
+  const [sortBy, setSortBy]           = useState('nome');
+  const [editingEq, setEditingEq]     = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-  const [toast, setToast] = useState(null);
-  const [sortBy, setSortBy] = useState('nome'); // 'nome' | 'id' | 'categoria' | 'saude'
+  const [toast, setToast]             = useState(null);
+  const [showInativo, setShowInativo] = useState(false);
+  // Ordem local por coluna (DnD visual apenas — não persiste no store)
+  const [ordemLocal, setOrdemLocal]   = useState({});
 
-  const activeEqs = equipamentos.filter(e => e.status_saude !== '⚪');
-  const folderData = GRUPOS_INVENTARIO.find(g => g.id === selectedFolder);
-  const folderItems = activeEqs.filter(e => folderData?.categorias?.includes(e.categoria));
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
-  const filtered = folderItems.filter(e => {
+  function handleDragEnd(casaId, event) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    setOrdemLocal(prev => {
+      const casaEqs = getItemsByCasa(casaId);
+      const ids = casaEqs.map(e => e.id);
+      const prevOrder = prev[casaId] || ids;
+      const oldIdx = prevOrder.indexOf(active.id);
+      const newIdx = prevOrder.indexOf(over.id);
+      return { ...prev, [casaId]: arrayMove(prevOrder, oldIdx, newIdx) };
+    });
+  }
+
+  const allEqs = showInativo ? equipamentos : equipamentos.filter(e => e.status_saude !== '⚪');
+
+  const filtered = allEqs.filter(e => {
     if (!search) return true;
     const s = search.toLowerCase();
     return e.id.toLowerCase().includes(s) || e.nome_modelo.toLowerCase().includes(s);
   });
 
-  // Ordenação
-  const sorted = [...filtered].sort((a, b) => {
-    switch (sortBy) {
-      case 'nome': return a.nome_modelo.localeCompare(b.nome_modelo);
-      case 'id': return a.id.localeCompare(b.id);
-      case 'categoria': return a.categoria.localeCompare(b.categoria);
-      case 'saude': return a.status_saude.localeCompare(b.status_saude);
-      default: return 0;
-    }
-  });
+  function sortItems(items) {
+    return [...items].sort((a, b) => {
+      switch (sortBy) {
+        case 'nome': return a.nome_modelo.localeCompare(b.nome_modelo);
+        case 'id':   return a.id.localeCompare(b.id);
+        case 'saude': return a.status_saude.localeCompare(b.status_saude);
+        default: return 0;
+      }
+    });
+  }
+
+  function getItemsByCasa(casaId) {
+    return filtered.filter(e => e.localizacao_atual === casaId);
+  }
 
   function handleDeleteConfirm() {
     if (!confirmDeleteId) return;
     const eq = equipamentos.find(e => e.id === confirmDeleteId);
-    removeEquipamento(confirmDeleteId, 'Exclusão confirmada pelo operador', 'Operador');
+    removeEquipamento(confirmDeleteId, 'Exclusão confirmada', 'Operador');
     setConfirmDeleteId(null);
     setEditingEq(null);
     setToast({ message: `${eq?.nome_modelo} removido.`, type: 'success' });
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
 
-      {/* Barra de Ferramentas (estilo Explorer) */}
+      {/* ── TOOLBAR ── */}
       <div style={{
-        display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px',
+        display: 'flex', alignItems: 'center', gap: 10,
+        padding: '10px 16px', flexShrink: 0,
         background: 'var(--surface)', border: '1px solid var(--border)',
-        borderRadius: '12px 12px 0 0', flexShrink: 0,
+        borderRadius: '12px 12px 0 0',
       }}>
         <button className="btn btn-primary btn-sm" onClick={() => setEditingEq('new')}>
           <Plus size={14} /> Novo
@@ -68,322 +162,208 @@ export default function InventarioApp() {
 
         <div style={{ width: 1, height: 24, background: 'var(--border)', margin: '0 4px' }} />
 
-        {/* Visualização */}
-        <div style={{
-          display: 'flex', background: 'rgba(255,255,255,0.04)',
-          border: '1px solid var(--border)', borderRadius: 8, padding: 2,
-        }}>
-          {[
-            { id: 'lista', icon: '☰', title: 'Lista' },
-            { id: 'icones', icon: '⊞', title: 'Ícones' },
-            { id: 'detalhes', icon: '▤', title: 'Detalhes' },
-          ].map(v => (
-            <button
-              key={v.id}
-              title={v.title}
-              onClick={() => setViewMode(v.id)}
-              style={{
-                width: 28, height: 28, borderRadius: 6, border: 'none',
-                background: viewMode === v.id ? 'var(--surface2)' : 'transparent',
-                color: viewMode === v.id ? 'var(--text)' : 'var(--text2)',
-                cursor: 'pointer', fontSize: 13, display: 'flex',
-                alignItems: 'center', justifyContent: 'center',
-                transition: 'all 0.15s',
-              }}
-            >
-              {v.icon}
-            </button>
-          ))}
-        </div>
-
-        <div style={{ width: 1, height: 24, background: 'var(--border)', margin: '0 4px' }} />
-
-        {/* Ordenação */}
-        <select className="form-input" style={{ width: 140, fontSize: 12, padding: '4px 8px' }}
+        <select className="form-input" style={{ width: 130, fontSize: 12, padding: '4px 8px' }}
           value={sortBy} onChange={e => setSortBy(e.target.value)}>
-          <option value="nome">Nome</option>
-          <option value="id">ID</option>
-          <option value="categoria">Categoria</option>
-          <option value="saude">Status</option>
+          <option value="nome">Ordenar: Nome</option>
+          <option value="id">Ordenar: ID</option>
+          <option value="saude">Ordenar: Status</option>
         </select>
+
+        <button
+          className={`btn btn-sm ${showInativo ? 'btn-secondary' : 'btn-ghost'}`}
+          onClick={() => setShowInativo(v => !v)}
+          title={showInativo ? 'Ocultar inativos' : 'Mostrar inativos'}
+          style={{ gap: 5 }}
+        >
+          {showInativo ? <EyeOff size={13} /> : <Eye size={13} />}
+          Inativos
+        </button>
 
         <div style={{ flex: 1 }} />
 
-        {/* Busca */}
         <div className="search-box" style={{ width: 260 }}>
           <Search size={14} color="var(--text3)" />
-          <input placeholder="Pesquisar nesta pasta..." value={search} onChange={e => setSearch(e.target.value)} />
-          {search && <button onClick={() => setSearch('')} style={{ background: 'none', border: 'none', color: 'var(--text3)', cursor: 'pointer', padding: 0 }}><X size={12}/></button>}
+          <input
+            placeholder="Pesquisar equipamentos..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+          {search && (
+            <button onClick={() => setSearch('')}
+              style={{ background: 'none', border: 'none', color: 'var(--text3)', cursor: 'pointer', padding: 0 }}>
+              <X size={12} />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Container Explorer */}
-      <div style={{ flex: 1, display: 'flex', gap: 0, overflow: 'hidden', minHeight: 0 }}>
+      {/* ── DUAS COLUNAS ── */}
+      <div style={{
+        flex: 1, minHeight: 0,
+        display: 'grid', gridTemplateColumns: '1fr 1fr',
+        border: '1px solid var(--border)', borderTop: 'none',
+        borderRadius: '0 0 12px 12px',
+        overflow: 'hidden',
+        background: 'var(--surface)',
+      }}>
+        {['C01', 'C02'].map((casaId, idx) => {
+          const casa = CASAS_CONFIG[casaId];
+          const casaItems = getItemsByCasa(casaId);
+          const totalCasa = casaItems.length;
+          const temAlerta = casaItems.some(e => e.status_saude === '🔴');
 
-        {/* Painel de Navegação (Árvore de Pastas) */}
-        <div style={{
-          width: 240, flexShrink: 0, background: 'var(--surface)',
-          borderRight: '1px solid var(--border)', borderLeft: '1px solid var(--border)',
-          overflowY: 'auto', padding: '12px 0',
-        }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.8px', padding: '0 12px', marginBottom: 8 }}>
-            Pastas
-          </div>
-          {GRUPOS_INVENTARIO.map(grupo => {
-            const items = activeEqs.filter(e => grupo.categorias.includes(e.categoria));
-            const isActive = selectedFolder === grupo.id;
-            const hasAlert = items.some(e => e.status_saude === '🔴');
-
-            return (
-              <div
-                key={grupo.id}
-                onClick={() => setSelectedFolder(grupo.id)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 8,
-                  padding: '8px 12px', cursor: 'pointer',
-                  background: isActive ? 'rgba(255,0,127,0.1)' : 'transparent',
-                  borderLeft: isActive ? '3px solid var(--pink)' : '3px solid transparent',
-                  transition: 'all 0.15s',
-                }}
-              >
-                {isActive ? <FolderOpen size={16} color="var(--pink)" /> : <Folder size={16} color="var(--text3)" />}
-                <span style={{
-                  fontSize: 13, fontWeight: isActive ? 600 : 400,
-                  color: isActive ? 'var(--pink)' : 'var(--text2)', flex: 1,
-                }}>
-                  {grupo.nome}
-                </span>
-                <span style={{
-                  fontSize: 10, fontWeight: 600,
-                  background: hasAlert ? 'rgba(255,70,70,0.2)' : 'rgba(255,255,255,0.06)',
-                  color: hasAlert ? '#ff5050' : 'var(--text3)',
-                  padding: '2px 6px', borderRadius: 10,
-                }}>
-                  {items.length}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Painel de Conteúdo */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--bg)' }}>
-
-          {/* Breadcrumb */}
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 6, padding: '10px 16px',
-            background: 'var(--surface)', borderBottom: '1px solid var(--border)',
-            fontSize: 12, color: 'var(--text2)',
-          }}>
-            <Package size={14} />
-            <ChevronRight size={12} />
-            <span style={{ fontWeight: 600, color: 'var(--text)' }}>{folderData?.nome || 'Pasta'}</span>
-            <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text3)' }}>
-              {sorted.length} {sorted.length === 1 ? 'item' : 'itens'}
-            </span>
-          </div>
-
-          {/* Lista de Itens */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
-            {sorted.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 60, color: 'var(--text3)' }}>
-                {search ? 'Nenhum item encontrado.' : 'Esta pasta está vazia.'}
-              </div>
-            ) : viewMode === 'lista' ? (
-              // MODO LISTA
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                {sorted.map(eq => {
-                  const sConf = SAUDE_CONFIG[eq.status_saude];
-                  return (
-                    <div
-                      key={eq.id}
-                      onClick={() => setEditingEq(eq)}
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: '50px 1fr auto auto',
-                        gap: 12, padding: '10px 12px', borderRadius: 8,
-                        background: selectedItems.includes(eq.id) ? 'rgba(255,0,127,0.08)' : 'transparent',
-                        cursor: 'pointer', alignItems: 'center',
-                        transition: 'background 0.15s',
-                      }}
-                      onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.04)'}
-                      onMouseLeave={e => e.currentTarget.style.background = selectedItems.includes(eq.id) ? 'rgba(255,0,127,0.08)' : 'transparent'}
-                    >
-                      {/* ✅ Miniatura (FOTO SEM EMOJI) */}
-                      <div style={{
-                        width: 40, height: 40, borderRadius: 6,
-                        background: eq.foto_equipamento ? `url(${eq.foto_equipamento})` : 'var(--surface2)',
-                        backgroundSize: 'cover', backgroundPosition: 'center',
-                        border: '1px solid var(--border)', flexShrink: 0,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        overflow: 'hidden',
-                      }}>
-                        {!eq.foto_equipamento && <Image size={16} color="var(--text3)" />}
-                      </div>
-
-                      {/* Nome e ID */}
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}>{eq.nome_modelo}</div>
-                        <code style={{ fontSize: 11, color: 'var(--text3)' }}>{eq.id}</code>
-                      </div>
-
-                      {/* Casa */}
-                      <span style={{
-                        background: eq.localizacao_atual === 'C01' ? 'rgba(255,0,127,0.1)' : 'rgba(0,127,255,0.1)',
-                        color: eq.localizacao_atual === 'C01' ? 'var(--pink)' : 'var(--blue)',
-                        padding: '3px 10px', borderRadius: 8,
-                        fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
-                      }}>
-                        {CASAS[eq.localizacao_atual]?.nome}
-                      </span>
-
-                      {/* Status */}
-                      <span style={{
-                        background: sConf.bg, border: `1px solid ${sConf.border}`,
-                        color: sConf.color, padding: '3px 10px', borderRadius: 8,
-                        fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
-                        display: 'flex', alignItems: 'center', gap: 5,
-                      }}>
-                        <span style={{
-                          width: 6, height: 6, borderRadius: '50%',
-                          background: sConf.dot, boxShadow: `0 0 6px ${sConf.dot}`,
-                        }} />
-                        {sConf.label}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : viewMode === 'icones' ? (
-              // MODO ÍCONES
+          return (
+            <div key={casaId} style={{
+              display: 'flex', flexDirection: 'column', height: '100%',
+              borderRight: idx === 0 ? '1px solid var(--border)' : 'none',
+              overflow: 'hidden',
+            }}>
+              {/* Header da casa — fixo */}
               <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
-                gap: 16,
+                flexShrink: 0, padding: '12px 16px',
+                background: casa.bg,
+                borderBottom: `1px solid ${casa.border}`,
+                display: 'flex', alignItems: 'center', gap: 10,
               }}>
-                {sorted.map(eq => {
-                  const sConf = SAUDE_CONFIG[eq.status_saude];
-                  return (
-                    <div
-                      key={eq.id}
-                      onClick={() => setEditingEq(eq)}
-                      style={{
-                        display: 'flex', flexDirection: 'column', alignItems: 'center',
-                        gap: 8, padding: 12, borderRadius: 10,
-                        background: 'var(--surface)', border: '1px solid var(--border)',
-                        cursor: 'pointer', transition: 'all 0.2s',
-                      }}
-                      onMouseEnter={e => {
-                        e.currentTarget.style.borderColor = 'var(--pink)';
-                        e.currentTarget.style.transform = 'translateY(-2px)';
-                      }}
-                      onMouseLeave={e => {
-                        e.currentTarget.style.borderColor = 'var(--border)';
-                        e.currentTarget.style.transform = 'translateY(0)';
-                      }}
-                    >
-                      {/* ✅ Ícone Grande (FOTO SEM EMOJI) */}
-                      <div style={{
-                        width: 80, height: 80, borderRadius: 8,
-                        background: eq.foto_equipamento ? `url(${eq.foto_equipamento})` : 'rgba(255,255,255,0.03)',
-                        backgroundSize: 'cover', backgroundPosition: 'center',
-                        border: `2px solid ${sConf.border}`,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        position: 'relative', overflow: 'hidden',
-                      }}>
-                        {!eq.foto_equipamento && <Image size={32} color="var(--text3)" />}
-                        {/* Status indicator */}
+                <div style={{
+                  width: 10, height: 10, borderRadius: '50%',
+                  background: casa.cor, boxShadow: `0 0 8px ${casa.cor}`,
+                }} />
+                <span style={{ fontWeight: 700, fontSize: 14, color: casa.cor }}>{casa.nome}</span>
+                <span style={{
+                  marginLeft: 'auto', fontSize: 11, fontWeight: 600,
+                  background: temAlerta ? 'rgba(255,70,70,0.15)' : 'rgba(255,255,255,0.06)',
+                  color: temAlerta ? '#ff5050' : 'var(--text3)',
+                  padding: '2px 8px', borderRadius: 10,
+                }}>
+                  {totalCasa} {totalCasa === 1 ? 'item' : 'itens'}
+                </span>
+              </div>
+
+              {/* Conteúdo rolável */}
+              <div style={{ flex: 1, overflowY: 'auto', padding: '0 0 12px 0' }}>
+                {totalCasa === 0 ? (
+                  <div style={{ padding: 40, textAlign: 'center', color: 'var(--text3)', fontSize: 13 }}>
+                    {search ? 'Nenhum resultado.' : 'Nenhum item aqui.'}
+                  </div>
+                ) : (
+                  GRUPOS_INVENTARIO.map(grupo => {
+                    // Aplica ordem local do DnD se existir
+                    const rawItems = sortItems(casaItems.filter(e => grupo.categorias.includes(e.categoria)));
+                    const ordemCasa = ordemLocal[casaId];
+                    const grupoItems = ordemCasa
+                      ? [...rawItems].sort((a, b) => {
+                          const ai = ordemCasa.indexOf(a.id);
+                          const bi = ordemCasa.indexOf(b.id);
+                          if (ai === -1 && bi === -1) return 0;
+                          if (ai === -1) return 1;
+                          if (bi === -1) return -1;
+                          return ai - bi;
+                        })
+                      : rawItems;
+                    if (grupoItems.length === 0) return null;
+                    return (
+                      <div key={grupo.id}>
+                        {/* Separador de categoria */}
                         <div style={{
-                          position: 'absolute', top: 4, right: 4,
-                          width: 8, height: 8, borderRadius: '50%',
-                          background: sConf.dot, boxShadow: `0 0 8px ${sConf.dot}`,
-                        }} />
-                      </div>
-
-                      <div style={{ textAlign: 'center', width: '100%' }}>
-                        <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {eq.nome_modelo}
+                          fontSize: 10, fontWeight: 700, color: 'var(--text3)',
+                          textTransform: 'uppercase', letterSpacing: '0.8px',
+                          padding: '10px 16px 4px 16px',
+                          borderBottom: '1px solid var(--border)',
+                          marginTop: 8,
+                        }}>
+                          {grupo.nome}
+                          {editMode && <span style={{ color: 'var(--pink)', marginLeft: 6, fontSize: 9 }}>arraste para reordenar</span>}
                         </div>
-                        <code style={{ fontSize: 9, color: 'var(--text3)' }}>{eq.id}</code>
+
+                        {/* Itens com DnD */}
+                        <DndContext
+                          sensors={sensors}
+                          collisionDetection={closestCenter}
+                          onDragEnd={(e) => handleDragEnd(casaId, e)}
+                        >
+                          <SortableContext items={grupoItems.map(e => e.id)} strategy={verticalListSortingStrategy}>
+                            {grupoItems.map(eq => (
+                              <SortableEqItem
+                                key={eq.id}
+                                eq={eq}
+                                editMode={editMode}
+                                onClick={setEditingEq}
+                              />
+                            ))}
+                          </SortableContext>
+                        </DndContext>
+
+                        {/* Bloco antigo removido — agora substituído por SortableEqItem */}
+                        {false && grupoItems.map(eq => {
+                          const sConf = SAUDE_CONFIG[eq.status_saude] || SAUDE_CONFIG['⚪'];
+                          return (
+                            <div
+                              key={eq.id}
+                              onClick={() => setEditingEq(eq)}
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: '36px 1fr auto',
+                                gap: 10, padding: '8px 16px',
+                                cursor: 'pointer', alignItems: 'center',
+                                transition: 'background 0.15s',
+                              }}
+                              onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.04)'}
+                              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                            >
+                              {/* Thumbnail */}
+                              <div style={{
+                                width: 36, height: 36, borderRadius: 6, flexShrink: 0,
+                                background: eq.foto_equipamento ? 'transparent' : 'rgba(255,255,255,0.05)',
+                                border: '1px solid var(--border)',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                overflow: 'hidden',
+                              }}>
+                                {eq.foto_equipamento
+                                  ? <img src={eq.foto_equipamento} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                  : <Image size={14} color="var(--text3)" />
+                                }
+                              </div>
+
+                              {/* Nome + ID */}
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{
+                                  fontSize: 13, fontWeight: 600,
+                                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                                }}>
+                                  {eq.nome_modelo}
+                                </div>
+                                <code style={{ fontSize: 10, color: 'var(--text3)' }}>{eq.id}</code>
+                              </div>
+
+                              {/* Status badge */}
+                              <div style={{
+                                display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0,
+                                background: sConf.bg, border: `1px solid ${sConf.border}`,
+                                color: sConf.color, padding: '3px 8px', borderRadius: 8,
+                                fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
+                              }}>
+                                <span style={{
+                                  width: 6, height: 6, borderRadius: '50%',
+                                  background: sConf.dot, boxShadow: `0 0 6px ${sConf.dot}`,
+                                  flexShrink: 0,
+                                }} />
+                                {sConf.label}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
-            ) : (
-              // MODO DETALHES
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                {sorted.map(eq => {
-                  const sConf = SAUDE_CONFIG[eq.status_saude];
-                  return (
-                    <div
-                      key={eq.id}
-                      onClick={() => setEditingEq(eq)}
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: '60px 200px 1fr 100px 100px 120px',
-                        gap: 16, padding: '12px 14px', borderRadius: 8,
-                        background: 'transparent', cursor: 'pointer',
-                        alignItems: 'center', borderBottom: '1px solid var(--border)',
-                        transition: 'background 0.15s',
-                      }}
-                      onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.04)'}
-                      onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-                    >
-                      {/* ✅ Miniatura (FOTO SEM EMOJI) */}
-                      <div style={{
-                        width: 50, height: 50, borderRadius: 6,
-                        background: eq.foto_equipamento ? `url(${eq.foto_equipamento})` : 'var(--surface2)',
-                        backgroundSize: 'cover', backgroundPosition: 'center',
-                        border: '1px solid var(--border)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        overflow: 'hidden',
-                      }}>
-                        {!eq.foto_equipamento && <Image size={20} color="var(--text3)" />}
-                      </div>
-
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}>{eq.nome_modelo}</div>
-                        <code style={{ fontSize: 11, color: 'var(--text3)' }}>{eq.id}</code>
-                      </div>
-
-                      <span style={{ fontSize: 12, color: 'var(--text2)' }}>{eq.categoria}</span>
-
-                      <span style={{
-                        background: eq.localizacao_atual === 'C01' ? 'rgba(255,0,127,0.1)' : 'rgba(0,127,255,0.1)',
-                        color: eq.localizacao_atual === 'C01' ? 'var(--pink)' : 'var(--blue)',
-                        padding: '3px 10px', borderRadius: 8, fontSize: 11, fontWeight: 600, textAlign: 'center',
-                      }}>
-                        {CASAS[eq.localizacao_atual]?.nome}
-                      </span>
-
-                      <span style={{
-                        background: sConf.bg, border: `1px solid ${sConf.border}`,
-                        color: sConf.color, padding: '3px 10px', borderRadius: 8,
-                        fontSize: 11, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5,
-                      }}>
-                        <span style={{ width: 6, height: 6, borderRadius: '50%', background: sConf.dot, boxShadow: `0 0 6px ${sConf.dot}` }} />
-                        {sConf.label}
-                      </span>
-
-                      <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                        <button className="btn btn-ghost btn-icon btn-sm" onClick={e => { e.stopPropagation(); setEditingEq(eq); }}>
-                          <Edit3 size={12} />
-                        </button>
-                        <button className="btn btn-ghost btn-icon btn-sm" onClick={e => { e.stopPropagation(); setConfirmDeleteId(eq.id); }}>
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
+            </div>
+          );
+        })}
       </div>
 
-      {/* Modais */}
+      {/* ── MODAIS ── */}
       {editingEq && editingEq !== 'new' && (
         <EditEqModal
           eq={editingEq}
@@ -402,7 +382,7 @@ export default function InventarioApp() {
       {editingEq === 'new' && (
         <AddEqModal
           onClose={() => setEditingEq(null)}
-          addEquipamento={(eq) => {
+          addEquipamento={eq => {
             addEquipamento(eq, 'Operador');
             setEditingEq(null);
             setToast({ message: `${eq.nome_modelo} adicionado!`, type: 'success' });
@@ -423,12 +403,18 @@ export default function InventarioApp() {
   );
 }
 
-// Modal de Adicionar (mesma estrutura anterior, sem mudanças)
+// ── Modal Adicionar ───────────────────────────────────────────────
 function AddEqModal({ onClose, addEquipamento }) {
   const [f, setF] = useState({
     id: '', nome_modelo: '', categoria: '', localizacao_atual: 'C01',
     status_saude: '🟢', descricao_dano: '', foto_equipamento: '',
   });
+
+  React.useEffect(() => {
+    const h = e => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onClose]);
 
   function handleFoto(e) {
     const file = e.target.files[0];
@@ -437,12 +423,6 @@ function AddEqModal({ onClose, addEquipamento }) {
     reader.onload = ev => setF(p => ({ ...p, foto_equipamento: ev.target.result }));
     reader.readAsDataURL(file);
   }
-
-  React.useEffect(() => {
-    const h = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [onClose]);
 
   function save() {
     if (!f.id.trim() || !f.nome_modelo.trim() || !f.categoria) {
@@ -457,7 +437,7 @@ function AddEqModal({ onClose, addEquipamento }) {
       <div className="modal">
         <div className="modal-header">
           <h3>Novo Equipamento</h3>
-          <button className="btn btn-ghost btn-icon" onClick={onClose}><X size={16}/></button>
+          <button className="btn btn-ghost btn-icon" onClick={onClose}><X size={16} /></button>
         </div>
         <div className="modal-body">
           <div className="form-row">
@@ -522,16 +502,14 @@ function AddEqModal({ onClose, addEquipamento }) {
         </div>
         <div className="modal-footer">
           <button className="btn btn-secondary" onClick={onClose}>Cancelar</button>
-          <button className="btn btn-primary" onClick={save}>
-            <Package size={14}/> Adicionar
-          </button>
+          <button className="btn btn-primary" onClick={save}>Adicionar</button>
         </div>
       </div>
     </div>
   );
 }
 
-// Modal de Editar (sem mudanças estruturais, apenas garantir que foto não tem emoji)
+// ── Modal Editar ─────────────────────────────────────────────────
 function EditEqModal({ eq, onClose, onSave, onDelete }) {
   const [f, setF] = useState({
     ...eq,
@@ -539,6 +517,12 @@ function EditEqModal({ eq, onClose, onSave, onDelete }) {
     justificativa_mov: '',
     foto_equipamento: eq.foto_equipamento || '',
   });
+
+  React.useEffect(() => {
+    const h = e => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onClose]);
 
   function handleFoto(e) {
     const file = e.target.files[0];
@@ -548,14 +532,8 @@ function EditEqModal({ eq, onClose, onSave, onDelete }) {
     reader.readAsDataURL(file);
   }
 
-  React.useEffect(() => {
-    const h = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [onClose]);
-
   const saudeChanged = f.status_saude !== eq.status_saude || f.descricao_dano !== (eq.descricao_dano || '');
-  const locChanged = f.localizacao_atual !== eq.localizacao_atual;
+  const locChanged   = f.localizacao_atual !== eq.localizacao_atual;
 
   function save() {
     if (!f.nome_modelo.trim()) { alert('Nome do modelo é obrigatório.'); return; }
@@ -583,7 +561,7 @@ function EditEqModal({ eq, onClose, onSave, onDelete }) {
             }}>{eq.id}</code>
             <h3 style={{ fontSize: 15 }}>{eq.nome_modelo}</h3>
           </div>
-          <button className="btn btn-ghost btn-icon" onClick={onClose}><X size={16}/></button>
+          <button className="btn btn-ghost btn-icon" onClick={onClose}><X size={16} /></button>
         </div>
         <div className="modal-body">
           <div style={{
@@ -602,12 +580,12 @@ function EditEqModal({ eq, onClose, onSave, onDelete }) {
             <div className="form-group">
               <label className="form-label">Modelo</label>
               <input className="form-input" value={f.nome_modelo}
-                onChange={e => setF(p => ({...p, nome_modelo: e.target.value}))} />
+                onChange={e => setF(p => ({ ...p, nome_modelo: e.target.value }))} />
             </div>
             <div className="form-group">
               <label className="form-label">Categoria</label>
               <select className="form-input" value={f.categoria}
-                onChange={e => setF(p => ({...p, categoria: e.target.value}))}>
+                onChange={e => setF(p => ({ ...p, categoria: e.target.value }))}>
                 {CATEGORIAS.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
@@ -616,7 +594,7 @@ function EditEqModal({ eq, onClose, onSave, onDelete }) {
           <div className="form-group">
             <label className="form-label">Status de Saúde</label>
             <select className="form-input" value={f.status_saude}
-              onChange={e => setF(p => ({...p, status_saude: e.target.value}))}>
+              onChange={e => setF(p => ({ ...p, status_saude: e.target.value }))}>
               <option value="🟢">🟢 Operante</option>
               <option value="🟡">🟡 Avariado</option>
               <option value="🔴">🔴 Inoperante</option>
@@ -627,7 +605,7 @@ function EditEqModal({ eq, onClose, onSave, onDelete }) {
             <div className="form-group">
               <label className="form-label">Descrição do Problema *</label>
               <textarea className="form-input" rows={3} value={f.descricao_dano}
-                onChange={e => setF(p => ({...p, descricao_dano: e.target.value}))}
+                onChange={e => setF(p => ({ ...p, descricao_dano: e.target.value }))}
                 placeholder="Descreva o problema..." />
             </div>
           )}
@@ -635,7 +613,7 @@ function EditEqModal({ eq, onClose, onSave, onDelete }) {
           <div className="form-group">
             <label className="form-label">Local Atual</label>
             <select className="form-input" value={f.localizacao_atual}
-              onChange={e => setF(p => ({...p, localizacao_atual: e.target.value}))}>
+              onChange={e => setF(p => ({ ...p, localizacao_atual: e.target.value }))}>
               {Object.keys(CASAS).map(k => <option key={k} value={k}>{CASAS[k].nome}</option>)}
             </select>
           </div>
@@ -644,7 +622,7 @@ function EditEqModal({ eq, onClose, onSave, onDelete }) {
             <div className="form-group">
               <label className="form-label">Justificativa da Movimentação *</label>
               <input className="form-input" value={f.justificativa_mov}
-                onChange={e => setF(p => ({...p, justificativa_mov: e.target.value}))}
+                onChange={e => setF(p => ({ ...p, justificativa_mov: e.target.value }))}
                 placeholder="Ex: Empréstimo temporário" />
             </div>
           )}
@@ -661,13 +639,10 @@ function EditEqModal({ eq, onClose, onSave, onDelete }) {
                   maxWidth: '100%', maxHeight: 140, borderRadius: 8,
                   objectFit: 'cover', display: 'block',
                 }} />
-                <button onClick={() => setF(p => ({...p, foto_equipamento: ''}))}
+                <button onClick={() => setF(p => ({ ...p, foto_equipamento: '' }))}
                   className="btn btn-ghost btn-sm btn-icon"
-                  style={{
-                    position: 'absolute', top: 4, right: 4,
-                    background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)',
-                  }}>
-                  <X size={12}/>
+                  style={{ position: 'absolute', top: 4, right: 4, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}>
+                  <X size={12} />
                 </button>
               </div>
             )}
@@ -675,7 +650,7 @@ function EditEqModal({ eq, onClose, onSave, onDelete }) {
         </div>
         <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
           <button className="btn btn-danger" onClick={onDelete}>
-            <Trash2 size={14}/> Excluir
+            <Trash2 size={14} /> Excluir
           </button>
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn btn-secondary" onClick={onClose}>Cancelar</button>

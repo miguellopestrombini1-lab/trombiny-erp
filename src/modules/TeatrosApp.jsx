@@ -5,6 +5,7 @@ import {
   Marker,
   InfoWindow,
   DirectionsRenderer,
+  Autocomplete,
 } from '@react-google-maps/api';
 import useStore from '../store/useStore';
 import { Plus, X, ExternalLink, Trash2, MapPin, Navigation, Car, Clock, Edit3, ChevronDown, Home } from 'lucide-react';
@@ -567,12 +568,24 @@ function TeatroModal({ teatro, onClose, onSave, onDelete }) {
     lng: teatro?.lng || -46.6333,
     foto: teatro?.foto || null,
   });
+  const [autocomplete, setAutocomplete] = useState(null);
 
   React.useEffect(() => {
     const h = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
+
+  // Quando usuário seleciona um lugar no autocomplete
+  function onPlaceChanged() {
+    if (!autocomplete) return;
+    const place = autocomplete.getPlace();
+    if (!place.geometry) return;
+    const lat = place.geometry.location.lat();
+    const lng = place.geometry.location.lng();
+    const endereco = place.formatted_address || f.endereco;
+    setF(p => ({ ...p, endereco, lat, lng }));
+  }
 
   function save() {
     if (!f.id.trim() || !f.apelido.trim() || !f.endereco.trim()) {
@@ -612,10 +625,30 @@ function TeatroModal({ teatro, onClose, onSave, onDelete }) {
             </div>
           </div>
           <div className="form-group">
-            <label className="form-label">Endereço Completo * <span style={{ color: 'var(--text3)', fontSize: 10, textTransform: 'none' }}>(usado para calcular rotas)</span></label>
-            <input className="form-input" value={f.endereco}
-              placeholder="Rua, número - Bairro, São Paulo - SP"
-              onChange={e => setF(p => ({ ...p, endereco: e.target.value }))} />
+            <label className="form-label">Endereço Completo * <span style={{ color: 'var(--text3)', fontSize: 10, textTransform: 'none' }}>(busque pelo Places — lat/lng preenchidos automaticamente)</span></label>
+            {window.google ? (
+              <Autocomplete
+                onLoad={setAutocomplete}
+                onPlaceChanged={onPlaceChanged}
+                options={{ componentRestrictions: { country: 'br' }, fields: ['formatted_address', 'geometry'] }}
+              >
+                <input
+                  className="form-input"
+                  value={f.endereco}
+                  placeholder="Digite o endereço e selecione na lista"
+                  onChange={e => setF(p => ({ ...p, endereco: e.target.value }))}
+                />
+              </Autocomplete>
+            ) : (
+              <input className="form-input" value={f.endereco}
+                placeholder="Rua, número - Bairro, São Paulo - SP"
+                onChange={e => setF(p => ({ ...p, endereco: e.target.value }))} />
+            )}
+            {f.lat !== -23.5505 && (
+              <div style={{ fontSize: 10, color: 'var(--green)', marginTop: 4 }}>
+                ✅ Coordenadas: {f.lat.toFixed(5)}, {f.lng.toFixed(5)}
+              </div>
+            )}
           </div>
           <div className="form-row">
             <div className="form-group">

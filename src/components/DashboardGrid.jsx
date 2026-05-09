@@ -68,6 +68,7 @@ export default function DashboardGrid({ editMode }) {
 
   function handleDragEnd(event) {
     const { active, over } = event;
+    if (!over) return; // ✅ Guard: over é null quando solto fora de área válida
     if (active.id !== over.id) {
       setItems((items) => {
         const oldIndex = items.findIndex(i => i.id === active.id);

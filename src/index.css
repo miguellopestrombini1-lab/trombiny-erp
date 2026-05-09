@@ -21,7 +21,7 @@ body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--tex
 .layout-root { display: flex; height: 100%; width: 100%; overflow: hidden; background: var(--bg); }
 .sidebar { width: 220px; flex-shrink: 0; border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 20px 10px; }
 .layout-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; }
-.layout-content { flex: 1; overflow-y: auto; padding: 20px; padding-bottom: 70px; } /* bottom padding for shelf */
+.layout-content { flex: 1; overflow-y: auto; min-height: 0; padding: 20px; padding-bottom: 70px; } /* min-height: 0 FIX CRÍTICO de scroll */
 
 /* ── SIDEBAR ── */
 .sidebar-logo { display: flex; align-items: center; gap: 8px; padding: 0 10px 20px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
