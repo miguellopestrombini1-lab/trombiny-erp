@@ -10,6 +10,7 @@ import ConfirmModal from '../components/shared/ConfirmModal';
 export function getEquipCategoryIcon(categoria, size = 24) {
   const normCat = (categoria || '').trim().toLowerCase();
   switch (normCat) {
+    
     case 'câmera':
     case 'camera':
       return <Camera size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(0, 255, 255, 0.7))' }} color="#00FFFF" />;
@@ -26,16 +27,20 @@ export function getEquipCategoryIcon(categoria, size = 24) {
     case 'iluminação':
     case 'iluminacao':
       return <Sun size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(255, 136, 0, 0.7))' }} color="#FF8800" />;
-    case 'gravador':
-    case 'microfone':
     case 'áudio':
     case 'audio':
       return <Mic size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(153, 0, 255, 0.7))' }} color="#9900FF" />;
+    case 'gravador':
+      return <Disc size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(255, 85, 0, 0.7))' }} color="#FF5500" />;
+    case 'fone':
+    case 'fones':
+      return <Headphones size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(0, 255, 127, 0.7))' }} color="#00FF7F" />;
     case 'monitor':
       return <Tv size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(0, 168, 255, 0.7))' }} color="#00A8FF" />;
     case 'cabo':
+    case 'cabos':
       return <Zap size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(255, 255, 0, 0.7))' }} color="#FFFF00" />;
-    default:
+  default:
       return <Package size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(168, 128, 255, 0.7))' }} color="#A880FF" />;
   }
 }
@@ -264,8 +269,9 @@ export default function InventarioApp({ editMode }) {
     { id: 'Câmera', label: 'Câmeras', icon: getEquipCategoryIcon('Câmera', 16) },
     { id: 'Lente', label: 'Lentes', icon: getEquipCategoryIcon('Lente', 16) },
     { id: 'Tripé', label: 'Tripés', icon: getEquipCategoryIcon('Tripé', 16) },
+    { id: 'Áudio', label: 'Áudio', icon: getEquipCategoryIcon('Áudio', 16) },
     { id: 'Gravador', label: 'Gravadores', icon: getEquipCategoryIcon('Gravador', 16) },
-    { id: 'Microfone', label: 'Microfones', icon: getEquipCategoryIcon('Microfone', 16) },
+    { id: 'Fone', label: 'Fones', icon: getEquipCategoryIcon('Fone', 16) },
     { id: 'Memória', label: 'Energia & Memória', icon: getEquipCategoryIcon('Memória', 16) },
     { id: 'Cabo', label: 'Acessórios e Cabos', icon: getEquipCategoryIcon('Cabo', 16) },
   ];

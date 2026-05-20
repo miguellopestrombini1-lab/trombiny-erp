@@ -7,7 +7,6 @@ export default function Sidebar({ activeTab, setActiveTab }) {
     { id: 'inventario', label: 'Inventário', icon: <Package size={16} /> },
     { id: 'profissionais', label: 'Profissionais', icon: <Users size={16} /> },
     { id: 'teatros', label: 'Teatros', icon: <MapPin size={16} /> },
-    { id: 'google-maps', label: 'Google Maps', icon: <Map size={16} style={{ color: '#00FFFF' }} />, isSpecial: true },
     { id: 'compatibilidade', label: 'Compatibilidade', icon: <Layers size={16} /> },
     { id: 'auditoria', label: 'Auditoria', icon: <FileText size={16} /> },
     { id: 'logistica', label: 'Logística', icon: <Zap size={16} /> },

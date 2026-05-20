@@ -15,7 +15,7 @@ const DIAS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const MESES_CURTO = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
-const ORDEM_CATEGORIAS = ['Câmera','Lente','Tripé','Bateria','Memória','Gravador','Microfone','Cabo','Acessório'];
+const ORDEM_CATEGORIAS = ['Câmera','Lente','Tripé','Bateria','Memória','Áudio','Gravador','Fone','Cabo','Acessório'];
 
 // Equipamentos fixos por profissional (IDs reais dos cabos)
 const EQUIP_FIXO_PROF = {
@@ -759,13 +759,14 @@ function ShowDrawer({ show, newShowDate, onClose }) {
   const showEncerrado = show && show.status !== 'Finalizado' && new Date() > new Date(new Date(show.data_fim).getTime() + 10800000);
 
   return (
-    <div className="drawer">
-      {toast && <Toast message={toast} type="info" onDone={() => setToast('')} />}
-      <div className="drawer-header">
-        <h3>{show ? 'Editar Show' : 'Novo Show'}</h3>
-        <button className="btn btn-ghost btn-icon" onClick={onClose}><X size={16}/></button>
-      </div>
-      <div className="drawer-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+      <div className="modal" style={{ maxWidth: 800 }}>
+        {toast && <Toast message={toast} type="info" onDone={() => setToast('')} />}
+        <div className="modal-header">
+          <h3>{show ? 'Editar Show' : 'Novo Show'}</h3>
+          <button className="btn btn-ghost btn-icon" onClick={onClose}><X size={16}/></button>
+        </div>
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {showEncerrado && (
           <button className="btn btn-green" style={{ width: '100%', justifyContent: 'center', padding: 12 }} onClick={() => { liberarShow(show.id, currentProfessional?.nome || 'Operador'); onClose(); }}>
             <Zap size={14}/> Liberar Show (Buffer Expirado)
@@ -817,7 +818,7 @@ function ShowDrawer({ show, newShowDate, onClose }) {
         </div>
       </div>
 
-      <div style={{ padding: 16, borderTop: '1px solid var(--border)', background: 'rgba(10,10,10,0.95)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="modal-footer" style={{ borderTop: '1px solid var(--border)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }} onClick={save}>
           {show ? '💾 Salvar e Sincronizar' : '➕ Criar Show'}
         </button>
@@ -828,8 +829,9 @@ function ShowDrawer({ show, newShowDate, onClose }) {
         )}
       </div>
 
-      {confirmDelete && <ConfirmModal message={`Excluir "${show.nome}"?${show.google_event_id ? '\nRemoverá do Google Calendar também.' : ''}`} onConfirm={handleDelete} onCancel={() => setConfirmDelete(false)} />}
+      {confirmDelete && <ConfirmModal title="Excluir Show" message="Excluir o show e remover os equipamentos?" onConfirm={handleDelete} onCancel={() => setConfirmDelete(false)} />}
       {showNovoTeatro && <QuickTeatroModal isLoaded={isLoaded} onClose={() => setShowNovoTeatro(false)} onSaved={id => { setF(p => ({ ...p, local_id: id })); setShowNovoTeatro(false); }} />}
+      </div>
     </div>
   );
 }

@@ -16,27 +16,6 @@ import GoogleMapsApp from './GoogleMapsApp';
 
 const LIBRARIES = ['places'];
 
-// Imagens reais e belas de teatros do Unsplash para fallbacks inteligentes e inabaláveis
-const UNSPLASH_THEATERS = [
-  'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?auto=format&fit=crop&q=80&w=600',
-  'https://images.unsplash.com/photo-1580809361436-42a7ec20488f?auto=format&fit=crop&q=80&w=600',
-  'https://images.unsplash.com/photo-1460881680858-30d872d5b530?auto=format&fit=crop&q=80&w=600',
-  'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&q=80&w=600',
-  'https://images.unsplash.com/photo-1503095396549-807759245b35?auto=format&fit=crop&q=80&w=600',
-  'https://images.unsplash.com/photo-1465847899084-d164df4dedc6?auto=format&fit=crop&q=80&w=600'
-];
-
-const getTheaterFallback = (id) => {
-  if (!id) return UNSPLASH_THEATERS[0];
-  let hash = 0;
-  const str = String(id);
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const index = Math.abs(hash) % UNSPLASH_THEATERS.length;
-  return UNSPLASH_THEATERS[index];
-};
-
 // Estilo de mapa escuro cyberpunk premium
 const MAP_STYLE_DARK = [
   { elementType: "geometry", stylers: [{ color: "#0d0d12" }] },
@@ -88,7 +67,7 @@ export default function TeatrosApp({ isMapsLoaded }) {
       };
 
       service.findPlaceFromQuery(request, (results, status) => {
-        let photoUrl = getTheaterFallback(selectedItem.id); // Fallback inteligente Unsplash caso o Google dê erro de faturamento ou sem fotos
+        let photoUrl = streetViewFallback; // Fallback inteligente Unsplash caso o Google dê erro de faturamento ou sem fotos
 
         if (status === window.google.maps.places.PlacesServiceStatus.OK && results && results[0]) {
           const place = results[0];
@@ -111,7 +90,7 @@ export default function TeatrosApp({ isMapsLoaded }) {
     } catch (err) {
       console.error("Erro ao buscar a foto do teatro automaticamente via Google Places:", err);
       // Fallback imediato em caso de falha de exceção
-      const fallbackUrl = getTheaterFallback(selectedItem.id);
+      const fallbackUrl = streetViewFallback;
       setSelectedItem(prev => prev && prev.id === selectedItem.id ? { ...prev, foto: fallbackUrl } : prev);
       updateTeatro({
         ...selectedItem,
@@ -148,7 +127,7 @@ export default function TeatrosApp({ isMapsLoaded }) {
 
       try {
         service.findPlaceFromQuery(request, (results, status) => {
-          let photoUrl = getTheaterFallback(teatro.id);
+          let photoUrl = streetViewFallback;
 
           if (status === window.google.maps.places.PlacesServiceStatus.OK && results && results[0]) {
             const place = results[0];
@@ -168,8 +147,7 @@ export default function TeatrosApp({ isMapsLoaded }) {
         console.error(`Erro ao buscar foto em lote para ${teatro.apelido}:`, err);
         updateTeatro({
           ...teatro,
-          foto: getTheaterFallback(teatro.id)
-        });
+          foto: streetViewFallback });
       }
     });
   }, [isLoaded, teatros, updateTeatro]);
@@ -333,7 +311,7 @@ export default function TeatrosApp({ isMapsLoaded }) {
                    {teatros.map(t => (
                      <div key={t.id} onClick={() => focusItem(t)} style={{ padding: 12, background: 'var(--surface2)', borderRadius: 8, border: '1px solid var(--border)', cursor: 'pointer', display: 'flex', gap: 10, alignItems: 'center' }}>
                        <div style={{ width: 40, height: 40, borderRadius: 6, background: '#1a1a24', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                         <img src={t.foto || `https://maps.googleapis.com/maps/api/streetview?size=100x100&location=${t.lat},${t.lng}&fov=90&heading=235&pitch=10&key=${MAPS_API_KEY}`} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.target.onerror = null; e.target.src = getTheaterFallback(t.id); }} />
+                         <img src={t.foto || `https://maps.googleapis.com/maps/api/streetview?size=100x100&location=${t.lat},${t.lng}&fov=90&heading=235&pitch=10&key=${MAPS_API_KEY}`} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.target.onerror = null; }} />
                        </div>
                        <div style={{ flex: 1, minWidth: 0 }}>
                          <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.apelido}</div>
@@ -367,7 +345,7 @@ export default function TeatrosApp({ isMapsLoaded }) {
                   {selectedItem && (
                     <InfoWindow position={{ lat: selectedItem.lat, lng: selectedItem.lng }} onCloseClick={() => setSelectedItem(null)} options={{ pixelOffset: new window.google.maps.Size(0, -35) }}>
                       <div style={{ color: '#fff', minWidth: 240, maxWidth: 300, padding: '10px 12px', background: '#0a0a0f', borderRadius: 12, fontFamily: 'Inter, sans-serif', border: '1px solid rgba(255,255,255,0.08)' }}>
-                        {selectedItem.foto && <img src={selectedItem.foto} alt="" style={{ width: '100%', height: 130, objectFit: 'cover', borderRadius: 8, marginBottom: 12, border: '1px solid rgba(255,255,255,0.08)' }} onError={(e) => { e.target.onerror = null; e.target.src = getTheaterFallback(selectedItem.id); }} />}
+                        {selectedItem.foto && <img src={selectedItem.foto} alt="" style={{ width: '100%', height: 130, objectFit: 'cover', borderRadius: 8, marginBottom: 12, border: '1px solid rgba(255,255,255,0.08)' }} onError={(e) => { e.target.onerror = null; }} />}
                         <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 4, color: '#fff', textShadow: '0 0 10px rgba(255,255,255,0.1)' }}>{selectedItem.apelido || selectedItem.nome}</div>
                         <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', marginBottom: 12, lineHeight: 1.4 }}>{selectedItem.endereco}</div>
                         
@@ -439,7 +417,7 @@ export default function TeatrosApp({ isMapsLoaded }) {
                           src={t.foto || `https://maps.googleapis.com/maps/api/streetview?size=600x400&location=${t.lat},${t.lng}&fov=90&heading=235&pitch=10&key=${MAPS_API_KEY}`} 
                           alt="" 
                           style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.5s' }} 
-                          onError={(e) => { e.target.onerror = null; e.target.src = getTheaterFallback(t.id); }} 
+                          onError={(e) => { e.target.onerror = null; }} 
                         />
                       ) : (
                         <div style={{ display: 'flex', height: '100%', alignItems: 'center', justifyContent: 'center', color: 'var(--text3)' }}><MapIcon size={36} opacity={0.2}/></div>
@@ -735,7 +713,7 @@ function ModalEdicao({ mode, item, onClose, isLoaded }) {
                 overflow: 'hidden', 
                 flexShrink: 0 
               }}>
-                {f.foto ? <img src={f.foto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.target.onerror = null; e.target.src = getTheaterFallback(item?.id); }} /> : <ImageIcon size={22} color="var(--text3)"/>}
+                {f.foto ? <img src={f.foto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.target.onerror = null; }} /> : <ImageIcon size={22} color="var(--text3)"/>}
               </div>
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', width: 'fit-content', padding: '6px 12px', fontSize: 11 }}>
@@ -815,7 +793,7 @@ function ModalEdicao({ mode, item, onClose, isLoaded }) {
                 boxShadow: '0 4px 20px rgba(0,0,0,0.6)',
                 position: 'relative'
               }}>
-                <img src={previewFoto} alt="Fachada do Teatro" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.target.onerror = null; e.target.src = getTheaterFallback(item?.id); }} />
+                <img src={previewFoto} alt="Fachada do Teatro" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.target.onerror = null; }} />
                 <div style={{ 
                   position: 'absolute', 
                   bottom: 0, 
