@@ -26,9 +26,14 @@ body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--tex
 /* ── SIDEBAR ── */
 .sidebar-logo { display: flex; align-items: center; gap: 8px; padding: 0 10px 20px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
 .sidebar-logo-icon { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, var(--pink), var(--blue)); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; }
-.sidebar-item { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; cursor: pointer; color: var(--text2); font-size: 13.5px; font-weight: 500; transition: all .15s; margin-bottom: 4px; }
+.sidebar-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; cursor: pointer; color: var(--text2); font-size: 13.5px; font-weight: 500; transition: all .15s; margin-bottom: 4px; border: 1px solid transparent; }
 .sidebar-item:hover { background: var(--surface); color: var(--text); }
-.sidebar-item.active { background: rgba(255,0,127,0.12); color: var(--pink); }
+.sidebar-item.active { 
+  background: rgba(255, 0, 127, 0.08); 
+  color: var(--pink); 
+  border-color: rgba(255, 0, 127, 0.35);
+  box-shadow: 0 0 15px rgba(255, 0, 127, 0.22), inset 0 0 8px rgba(255, 0, 127, 0.1);
+}
 
 /* ── TOPBAR ── */
 .topbar { height: 56px; border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 20px; justify-content: space-between; flex-shrink: 0; }
@@ -214,4 +219,27 @@ select.form-input option { background: #1a1a1a; color: #fff; }
 
 textarea.form-input {
   resize: vertical; min-height: 80px; line-height: 1.5;
+}
+
+/* FIX GOOGLE MAPS AUTOCOMPLETE Z-INDEX BEHIND MODALS */
+.pac-container {
+  z-index: 100000 !important;
+  background-color: #0c0c12 !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  color: #fff !important;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  margin-top: 4px;
+}
+.pac-item {
+  color: rgba(255, 255, 255, 0.7) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  padding: 8px 12px !important;
+  cursor: pointer;
+}
+.pac-item:hover {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+.pac-item-query {
+  color: #fff !important;
 }

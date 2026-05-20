@@ -1,659 +1,636 @@
 import React, { useState } from 'react';
 import useStore from '../store/useStore';
-import { GRUPOS_INVENTARIO, CASAS, CATEGORIAS } from '../data/initialData';
-import { Search, Plus, X, Trash2, Image, Eye, EyeOff, GripVertical } from 'lucide-react';
+import { 
+  Folder, FolderOpen, Package, Plus, Search, Grid, List, MapPin, Edit3, X, AlertCircle, Camera, CheckCircle2, ChevronRight,
+  Aperture, Layers, Disc, Battery, Sun, Mic, Tv, Zap, HardDrive
+} from 'lucide-react';
+import { DndContext, useDraggable, useDroppable, DragOverlay, closestCenter, useSensors, useSensor, MouseSensor, TouchSensor } from '@dnd-kit/core';
 import ConfirmModal from '../components/shared/ConfirmModal';
-import Toast from '../components/shared/Toast';
-import {
-  DndContext, closestCenter, PointerSensor, useSensor, useSensors,
-} from '@dnd-kit/core';
-import {
-  SortableContext, verticalListSortingStrategy, arrayMove, useSortable,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 
-const SAUDE_CONFIG = {
-  '🟢': { label: 'Operante',   bg: 'rgba(57,255,20,0.1)',  border: 'rgba(57,255,20,0.25)',  color: '#39FF14', dot: '#39FF14' },
-  '🟡': { label: 'Avariado',   bg: 'rgba(255,215,0,0.1)', border: 'rgba(255,215,0,0.25)', color: '#FFD700', dot: '#FFD700' },
-  '🔴': { label: 'Inoperante', bg: 'rgba(255,70,70,0.1)',  border: 'rgba(255,70,70,0.25)',  color: '#ff5050', dot: '#ff5050' },
-  '⚪': { label: 'Inativo',    bg: 'rgba(255,255,255,0.04)', border: 'rgba(255,255,255,0.1)', color: 'var(--text3)', dot: '#555' },
-};
+export function getEquipCategoryIcon(categoria, size = 24) {
+  const normCat = (categoria || '').trim().toLowerCase();
+  switch (normCat) {
+    case 'câmera':
+    case 'camera':
+      return <Camera size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(0, 255, 255, 0.7))' }} color="#00FFFF" />;
+    case 'lente':
+      return <Aperture size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(255, 0, 127, 0.7))' }} color="#FF007F" />;
+    case 'tripé':
+    case 'tripe':
+      return <Layers size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(57, 255, 20, 0.7))' }} color="#39FF14" />;
+    case 'memória':
+    case 'memoria':
+      return <HardDrive size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(0, 127, 255, 0.7))' }} color="#007FFF" />;
+    case 'bateria':
+      return <Battery size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(255, 215, 0, 0.7))' }} color="#FFD700" />;
+    case 'iluminação':
+    case 'iluminacao':
+      return <Sun size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(255, 136, 0, 0.7))' }} color="#FF8800" />;
+    case 'gravador':
+    case 'microfone':
+    case 'áudio':
+    case 'audio':
+      return <Mic size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(153, 0, 255, 0.7))' }} color="#9900FF" />;
+    case 'monitor':
+      return <Tv size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(0, 168, 255, 0.7))' }} color="#00A8FF" />;
+    case 'cabo':
+      return <Zap size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(255, 255, 0, 0.7))' }} color="#FFFF00" />;
+    default:
+      return <Package size={size} style={{ filter: 'drop-shadow(0 0 4px rgba(168, 128, 255, 0.7))' }} color="#A880FF" />;
+  }
+}
 
-const CASAS_CONFIG = {
-  C01: { nome: 'Casa 01', cor: '#FF007F', bg: 'rgba(255,0,127,0.08)', border: 'rgba(255,0,127,0.25)' },
-  C02: { nome: 'Casa 02', cor: '#007FFF', bg: 'rgba(0,127,255,0.08)',  border: 'rgba(0,127,255,0.25)' },
-};
-
-// Componente sortável de item individual
-function SortableEqItem({ eq, editMode, onClick }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: eq.id });
-  const sConf = SAUDE_CONFIG[eq.status_saude] || SAUDE_CONFIG['⚪'];
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
+// Badge de Saúde dos Equipamentos
+function HealthBadge({ status, compact = false }) {
+  const colors = {
+    '🟢': 'var(--green)',
+    '🟡': 'var(--yellow)',
+    '🔴': 'var(--red)',
   };
+  const labels = {
+    '🟢': 'Excelente',
+    '🟡': 'Avaria Leve',
+    '🔴': 'Manutenção',
+  };
+  
+  if (compact) {
+    return <span style={{ color: colors[status] || 'var(--text)' }}>{status}</span>;
+  }
+  
   return (
-    <div
-      ref={setNodeRef}
-      style={{
-        ...style,
-        display: 'grid',
-        gridTemplateColumns: editMode ? '20px 36px 1fr auto' : '36px 1fr auto',
-        gap: 10, padding: '8px 16px',
-        cursor: editMode ? 'grab' : 'pointer',
-        alignItems: 'center',
-        transition: 'background 0.15s',
-      }}
-      onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.04)'}
-      onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-      onClick={editMode ? undefined : () => onClick(eq)}
-    >
-      {editMode && (
-        <div {...attributes} {...listeners} style={{ color: 'var(--text3)', display: 'flex', cursor: 'grab' }}>
-          <GripVertical size={14} />
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span style={{ color: colors[status] || 'var(--text)' }}>{status}</span>
+      <span style={{ fontSize: 12, fontWeight: 600 }}>{labels[status] || status}</span>
+    </span>
+  );
+}
+
+// Componente do Item do Equipamento (Draggable com clique prolongado / long press e clique simples para editar)
+function DraggableEquip({ equip, viewMode, onClick, onEdit }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: equip.id,
+    data: equip
+  });
+
+  const style = {
+    opacity: isDragging ? 0.4 : 1,
+    cursor: isDragging ? 'grabbing' : 'grab',
+    border: isDragging ? '2px dashed var(--pink)' : '1px solid var(--border)',
+    boxShadow: isDragging ? '0 0 15px rgba(255, 61, 139, 0.4)' : 'none',
+    borderRadius: 8,
+    background: 'var(--surface)',
+    padding: viewMode === 'list' || viewMode === 'details' ? 8 : 12,
+    display: 'flex',
+    flexDirection: viewMode === 'list' || viewMode === 'details' ? 'row' : 'column',
+    alignItems: viewMode === 'list' || viewMode === 'details' ? 'center' : 'flex-start',
+    gap: 8,
+    position: 'relative',
+    minWidth: 0,
+    userSelect: 'none',
+    transition: 'border 0.2s, box-shadow 0.2s'
+  };
+
+  if (viewMode === 'list') {
+    return (
+      <div 
+        ref={setNodeRef} 
+        style={style} 
+        {...listeners} 
+        {...attributes} 
+        onClick={(e) => {
+          if (!isDragging) {
+            e.stopPropagation();
+            onClick();
+          }
+        }}
+        title="Clique e segure por um momento para arrastar, ou clique rápido para editar"
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22 }}>
+          {getEquipCategoryIcon(equip.categoria, 16)}
         </div>
-      )}
-      {/* Thumbnail */}
-      <div style={{
-        width: 36, height: 36, borderRadius: 6, flexShrink: 0,
-        background: 'rgba(255,255,255,0.05)',
-        border: '1px solid var(--border)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        overflow: 'hidden',
-      }}>
-        {eq.foto_equipamento
-          ? <img src={eq.foto_equipamento} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          : <Image size={14} color="var(--text3)" />
+        <div style={{ fontSize: 14 }}>{equip.status_saude}</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{equip.nome_modelo}</div>
+        </div>
+        <div style={{ fontSize: 10, color: 'var(--text3)' }}>{equip.id}</div>
+        {isDragging && (
+          <span style={{ fontSize: 10, color: 'var(--pink)', fontWeight: 700, marginLeft: 8 }}>ARRASANDO...</span>
+        )}
+      </div>
+    );
+  }
+
+  let iconSize = 24;
+  let fontSize = 12;
+  if (viewMode === 'grid-md') { iconSize = 36; fontSize = 13; }
+  if (viewMode === 'grid-lg') { iconSize = 48; fontSize = 14; }
+
+  return (
+    <div 
+      ref={setNodeRef} 
+      style={style} 
+      {...listeners} 
+      {...attributes} 
+      onClick={(e) => {
+        if (!isDragging) {
+          e.stopPropagation();
+          onClick();
         }
-      </div>
-      {/* Nome + ID */}
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {eq.nome_modelo}
-        </div>
-        <code style={{ fontSize: 10, color: 'var(--text3)' }}>{eq.id}</code>
-      </div>
-      {/* Status badge */}
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0,
-        background: sConf.bg, border: `1px solid ${sConf.border}`,
-        color: sConf.color, padding: '3px 8px', borderRadius: 8,
-        fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
-      }}>
-        <span style={{ width: 6, height: 6, borderRadius: '50%', background: sConf.dot, boxShadow: `0 0 6px ${sConf.dot}`, flexShrink: 0 }} />
-        {sConf.label}
-      </div>
+      }}
+      className="equip-card"
+      title="Clique e segure por um momento para arrastar, ou clique rápido para editar"
+    >
+       <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+         <span style={{ fontSize: 14 }}>{equip.status_saude}</span>
+         {equip.status_saude !== '🟢' && <AlertCircle size={14} color="var(--yellow)" />}
+       </div>
+       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', padding: '10px 0' }}>
+         {equip.foto_real ? (
+           <img src={equip.foto_real} style={{ width: iconSize*2, height: iconSize*2, objectFit: 'cover', borderRadius: 8 }} />
+         ) : (
+           getEquipCategoryIcon(equip.categoria, iconSize)
+         )}
+       </div>
+       <div style={{ width: '100%' }}>
+         <div style={{ fontWeight: 600, fontSize, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'center' }}>{equip.nome_modelo}</div>
+         <div style={{ fontSize: 10, color: 'var(--text3)', textAlign: 'center', marginTop: 4 }}>{equip.id}</div>
+       </div>
+       <button 
+         className="btn btn-ghost btn-icon" 
+         style={{ position: 'absolute', top: 4, right: 4, width: 24, height: 24, opacity: 1, background: 'rgba(0,0,0,0.4)', borderRadius: '50%' }} 
+         onClick={(e) => { 
+           e.stopPropagation(); 
+           onEdit(equip.id); 
+         }}
+         title="Editar Equipamento"
+       >
+         <Edit3 size={12} color="#fff"/>
+       </button>
     </div>
   );
 }
 
-export default function InventarioApp({ editMode = false }) {
-  const { equipamentos, addEquipamento, updateEquipamento, updateSaude, moverEquipamento, removeEquipamento } = useStore();
-  const [search, setSearch]           = useState('');
-  const [sortBy, setSortBy]           = useState('nome');
-  const [editingEq, setEditingEq]     = useState(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-  const [toast, setToast]             = useState(null);
-  const [showInativo, setShowInativo] = useState(false);
-  // Ordem local por coluna (DnD visual apenas — não persiste no store)
-  const [ordemLocal, setOrdemLocal]   = useState({});
-
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
-
-  function handleDragEnd(casaId, event) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    setOrdemLocal(prev => {
-      const casaEqs = getItemsByCasa(casaId);
-      const ids = casaEqs.map(e => e.id);
-      const prevOrder = prev[casaId] || ids;
-      const oldIdx = prevOrder.indexOf(active.id);
-      const newIdx = prevOrder.indexOf(over.id);
-      return { ...prev, [casaId]: arrayMove(prevOrder, oldIdx, newIdx) };
-    });
-  }
-
-  const allEqs = showInativo ? equipamentos : equipamentos.filter(e => e.status_saude !== '⚪');
-
-  const filtered = allEqs.filter(e => {
-    if (!search) return true;
-    const s = search.toLowerCase();
-    return e.id.toLowerCase().includes(s) || e.nome_modelo.toLowerCase().includes(s);
+// Pasta lateral Droppable para Locais
+function DroppableFolder({ local, activeCategory, setCategory }) {
+  const { isOver, setNodeRef } = useDroppable({
+    id: local.id,
+    data: local
   });
 
-  function sortItems(items) {
-    return [...items].sort((a, b) => {
-      switch (sortBy) {
-        case 'nome': return a.nome_modelo.localeCompare(b.nome_modelo);
-        case 'id':   return a.id.localeCompare(b.id);
-        case 'saude': return a.status_saude.localeCompare(b.status_saude);
-        default: return 0;
-      }
-    });
-  }
-
-  function getItemsByCasa(casaId) {
-    return filtered.filter(e => e.localizacao_atual === casaId);
-  }
-
-  function handleDeleteConfirm() {
-    if (!confirmDeleteId) return;
-    const eq = equipamentos.find(e => e.id === confirmDeleteId);
-    removeEquipamento(confirmDeleteId, 'Exclusão confirmada', 'Operador');
-    setConfirmDeleteId(null);
-    setEditingEq(null);
-    setToast({ message: `${eq?.nome_modelo} removido.`, type: 'success' });
-  }
+  const isActive = activeCategory === local.id;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+    <div 
+      ref={setNodeRef}
+      onClick={() => setCategory(local.id)}
+      style={{
+        padding: '8px 12px', borderRadius: 6, cursor: 'pointer',
+        display: 'flex', alignItems: 'center', gap: 8,
+        background: isOver ? 'rgba(255,255,255,0.1)' : (isActive ? `${local.cor}18` : 'transparent'),
+        color: isActive ? '#fff' : 'var(--text2)',
+        fontWeight: isActive ? 700 : 400,
+        border: isOver ? `1px solid ${local.cor}` : (isActive ? `1px solid ${local.cor}66` : '1px solid transparent'),
+        boxShadow: isActive ? `0 0 10px ${local.cor}25` : 'none',
+        transition: 'all 0.15s'
+      }}
+    >
+      <div style={{ width: 8, height: 8, borderRadius: '50%', background: local.cor, boxShadow: `0 0 8px ${local.cor}` }}></div>
+      <span style={{ flex: 1 }}>{local.nome}</span>
+    </div>
+  );
+}
 
-      {/* ── TOOLBAR ── */}
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 10,
-        padding: '10px 16px', flexShrink: 0,
-        background: 'var(--surface)', border: '1px solid var(--border)',
-        borderRadius: '12px 12px 0 0',
-      }}>
-        <button className="btn btn-primary btn-sm" onClick={() => setEditingEq('new')}>
-          <Plus size={14} /> Novo
-        </button>
+export default function InventarioApp({ editMode }) {
+  const { equipamentos, locaisSaida, moverEquipamento, shows } = useStore();
+  const [viewMode, setViewMode] = useState('grid-md'); // list, grid-sm, grid-md, grid-lg, details
+  const [activeCategory, setActiveCategory] = useState('todos'); // categorias, locais ou 'show'
+  const [search, setSearch] = useState('');
+  const [activeDragItem, setActiveDragItem] = useState(null);
+  const [editingEq, setEditingEq] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
-        <div style={{ width: 1, height: 24, background: 'var(--border)', margin: '0 4px' }} />
+  // Derivando shows futuros
+  const futuros = shows.filter(s => new Date(s.data_inicio) > new Date(Date.now() - 86400000));
+  const showsComEqs = futuros.filter(s => s.equipamentos && s.equipamentos.length > 0);
 
-        <select className="form-input" style={{ width: 130, fontSize: 12, padding: '4px 8px' }}
-          value={sortBy} onChange={e => setSortBy(e.target.value)}>
-          <option value="nome">Ordenar: Nome</option>
-          <option value="id">Ordenar: ID</option>
-          <option value="saude">Ordenar: Status</option>
-        </select>
+  // Sensores para não bloquear cliques puros (segurar por 250ms ativa o drag, clique simples apenas abre o editor)
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } })
+  );
 
-        <button
-          className={`btn btn-sm ${showInativo ? 'btn-secondary' : 'btn-ghost'}`}
-          onClick={() => setShowInativo(v => !v)}
-          title={showInativo ? 'Ocultar inativos' : 'Mostrar inativos'}
-          style={{ gap: 5 }}
-        >
-          {showInativo ? <EyeOff size={13} /> : <Eye size={13} />}
-          Inativos
-        </button>
+  function handleDragStart(e) {
+    setActiveDragItem(e.active.data.current);
+  }
 
-        <div style={{ flex: 1 }} />
+  function handleDragEnd(e) {
+    setActiveDragItem(null);
+    const { active, over } = e;
+    if (!over) return;
+    
+    // Verifica se over é um local de saída
+    const destinoId = over.id;
+    const destinoLocal = locaisSaida.find(l => l.id === destinoId);
+    
+    if (destinoLocal) {
+      if (active.data.current.localizacao_atual !== destinoId) {
+        moverEquipamento(active.id, destinoId, 'Movido via Drag and Drop');
+      }
+    }
+  }
 
-        <div className="search-box" style={{ width: 260 }}>
-          <Search size={14} color="var(--text3)" />
-          <input
-            placeholder="Pesquisar equipamentos..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-          {search && (
-            <button onClick={() => setSearch('')}
-              style={{ background: 'none', border: 'none', color: 'var(--text3)', cursor: 'pointer', padding: 0 }}>
-              <X size={12} />
-            </button>
-          )}
+  // Filtragem
+  let filtered = equipamentos;
+  if (search) {
+    filtered = filtered.filter(e => e.nome_modelo.toLowerCase().includes(search.toLowerCase()) || e.id.toLowerCase().includes(search.toLowerCase()));
+  }
+
+  if (activeCategory !== 'todos') {
+    if (activeCategory === 'show') {
+       // Aba "Em Show" - Equipamentos associados a shows futuros (será renderizada por dia/show abaixo)
+    } else {
+       // Pode ser um local de saída ou uma categoria (Áudio, Câmera, etc)
+       const isLocal = locaisSaida.find(l => l.id === activeCategory);
+       if (isLocal) {
+         filtered = filtered.filter(e => e.localizacao_atual === activeCategory);
+       } else {
+         filtered = filtered.filter(e => e.categoria === activeCategory || activeCategory.includes(e.categoria)); // Simplificação
+       }
+    }
+  }
+
+  // Categorias fixas
+  const catFixas = [
+    { id: 'Câmera', label: 'Câmeras', icon: getEquipCategoryIcon('Câmera', 16) },
+    { id: 'Lente', label: 'Lentes', icon: getEquipCategoryIcon('Lente', 16) },
+    { id: 'Tripé', label: 'Tripés', icon: getEquipCategoryIcon('Tripé', 16) },
+    { id: 'Gravador', label: 'Gravadores', icon: getEquipCategoryIcon('Gravador', 16) },
+    { id: 'Microfone', label: 'Microfones', icon: getEquipCategoryIcon('Microfone', 16) },
+    { id: 'Memória', label: 'Energia & Memória', icon: getEquipCategoryIcon('Memória', 16) },
+    { id: 'Cabo', label: 'Acessórios e Cabos', icon: getEquipCategoryIcon('Cabo', 16) },
+  ];
+
+  // Map viewMode to grid style
+  const gridStyle = {
+    display: 'grid',
+    gap: 16,
+    padding: 10,
+    gridTemplateColumns: 
+      viewMode === 'list' ? '1fr' :
+      viewMode === 'grid-sm' ? 'repeat(auto-fill, minmax(100px, 1fr))' :
+      viewMode === 'grid-md' ? 'repeat(auto-fill, minmax(140px, 1fr))' :
+      'repeat(auto-fill, minmax(200px, 1fr))'
+  };
+
+  return (
+    <DndContext onDragStart={handleDragStart} onDragEnd={handleDragEnd} collisionDetection={closestCenter} sensors={sensors}>
+      <div style={{ display: 'flex', height: '100%', background: 'var(--bg)' }}>
+        
+        {/* SIDEBAR ESQUERDA - PASTAS E LOCAIS */}
+        <div style={{ width: 240, borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', background: 'var(--surface)' }}>
+           <div style={{ padding: 20, borderBottom: '1px solid var(--border)' }}>
+             <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text3)' }}>EXPLORADOR</h3>
+           </div>
+           <div style={{ padding: 10, flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
+             
+             <div 
+               onClick={() => setActiveCategory('todos')}
+               style={{ 
+                 padding: '8px 12px', borderRadius: 6, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, 
+                 background: activeCategory === 'todos' ? 'rgba(0, 255, 255, 0.08)' : 'transparent', 
+                 color: activeCategory === 'todos' ? '#00FFFF' : 'var(--text2)', 
+                 fontWeight: activeCategory === 'todos' ? 700 : 400,
+                 border: activeCategory === 'todos' ? '1px solid rgba(0, 255, 255, 0.3)' : '1px solid transparent',
+                 boxShadow: activeCategory === 'todos' ? '0 0 10px rgba(0, 255, 255, 0.15)' : 'none',
+                 transition: 'all 0.15s'
+               }}
+             >
+               <Package size={16} color={activeCategory === 'todos' ? '#00FFFF' : 'var(--text3)'} /> Todos os Equipamentos
+             </div>
+
+             <div 
+               onClick={() => setActiveCategory('show')}
+               style={{ 
+                 padding: '8px 12px', borderRadius: 6, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, 
+                 background: activeCategory === 'show' ? 'rgba(255, 0, 127, 0.08)' : 'transparent', 
+                 color: activeCategory === 'show' ? 'var(--pink)' : 'var(--text2)', 
+                 fontWeight: activeCategory === 'show' ? 700 : 400,
+                 border: activeCategory === 'show' ? '1px solid rgba(255, 0, 127, 0.3)' : '1px solid transparent',
+                 boxShadow: activeCategory === 'show' ? '0 0 10px rgba(255, 0, 127, 0.15)' : 'none',
+                 transition: 'all 0.15s'
+               }}
+             >
+               <CheckCircle2 size={16} color="var(--pink)"/> 
+               <span style={{ color: activeCategory === 'show' ? 'var(--pink)' : 'var(--text2)' }}>Em Show (Reservados)</span>
+             </div>
+
+             <div style={{ marginTop: 16, marginBottom: 8, paddingLeft: 12, fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase' }}>Locais (Arraste para Mover)</div>
+             {locaisSaida.map(l => (
+               <DroppableFolder key={l.id} local={l} activeCategory={activeCategory} setCategory={setActiveCategory} />
+             ))}
+
+             <div style={{ marginTop: 16, marginBottom: 8, paddingLeft: 12, fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase' }}>Categorias</div>
+             {catFixas.map(c => {
+               const isActive = activeCategory === c.id;
+               const glowColor = c.id === 'Câmera' ? '#00FFFF' :
+                                 c.id === 'Lente' ? '#FF007F' :
+                                 c.id === 'Tripé' ? '#39FF14' :
+                                 c.id === 'Memória' ? '#007FFF' :
+                                 c.id === 'Gravador' || c.id === 'Microfone' ? '#9900FF' :
+                                 c.id === 'Cabo' ? '#FFFF00' : '#A880FF';
+               return (
+                 <div 
+                   key={c.id}
+                   onClick={() => setActiveCategory(c.id)}
+                   style={{ 
+                     padding: '8px 12px', borderRadius: 6, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, 
+                     background: isActive ? `${glowColor}15` : 'transparent', 
+                     color: isActive ? '#fff' : 'var(--text2)', 
+                     fontWeight: isActive ? 700 : 400,
+                     border: isActive ? `1px solid ${glowColor}50` : '1px solid transparent',
+                     boxShadow: isActive ? `0 0 10px ${glowColor}30` : 'none',
+                     transition: 'all 0.15s'
+                   }}
+                 >
+                   {c.icon} {c.label}
+                 </div>
+               );
+             })}
+
+           </div>
+        </div>
+
+        {/* PAINEL PRINCIPAL */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+           
+           {/* TOOLBAR */}
+           <div style={{ display: 'flex', alignItems: 'center', padding: '12px 20px', borderBottom: '1px solid var(--border)', gap: 16 }}>
+             
+             <div className="search-box" style={{ width: 300 }}>
+                <Search size={14} color="var(--text3)" />
+                <input placeholder="Pesquisar ID, nome..." value={search} onChange={e => setSearch(e.target.value)} />
+                {search && <X size={12} style={{cursor:'pointer'}} onClick={() => setSearch('')}/>}
+             </div>
+
+             <div style={{ flex: 1 }}></div>
+
+             <div style={{ display: 'flex', background: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: 4 }}>
+               {[
+                 { id: 'list', icon: <List size={14}/>, title: 'Lista' },
+                 { id: 'grid-sm', icon: <Grid size={12}/>, title: 'Ícones Pequenos' },
+                 { id: 'grid-md', icon: <Grid size={16}/>, title: 'Ícones Médios' },
+                 { id: 'grid-lg', icon: <Grid size={20}/>, title: 'Ícones Grandes' },
+               ].map(m => (
+                 <button 
+                   key={m.id}
+                   className={`btn btn-icon ${viewMode === m.id ? 'btn-secondary' : 'btn-ghost'}`}
+                   style={{ width: 32, height: 32, borderRadius: 6 }}
+                   onClick={() => setViewMode(m.id)}
+                   title={m.title}
+                 >
+                   {m.icon}
+                 </button>
+               ))}
+             </div>
+
+             <button className="btn btn-primary" onClick={() => setEditingEq('new')}>
+               <Plus size={14} /> Cadastrar Equipamento
+             </button>
+
+           </div>
+
+           {/* LISTA */}
+           <div style={{ flex: 1, overflowY: 'auto' }}>
+              {activeCategory === 'show' ? (
+                 <div style={{ display: 'flex', flexDirection: 'column', gap: 24, padding: 20 }}>
+                    <div style={{ color: 'var(--text2)', fontSize: 13, marginBottom: -10 }}>
+                      Exibindo equipamentos reservados em shows (por dia).
+                    </div>
+                    {(() => {
+                      const hojeZero = new Date();
+                      hojeZero.setHours(0,0,0,0);
+                      const showsDoDiaEmDiante = shows.filter(s => new Date(s.data_inicio) >= hojeZero && s.equipamentos && s.equipamentos.length > 0);
+                      
+                      const diasMap = {};
+                      showsDoDiaEmDiante.forEach(s => {
+                        const dataStr = new Date(s.data_inicio).toLocaleDateString('pt-BR');
+                        if (!diasMap[dataStr]) diasMap[dataStr] = [];
+                        diasMap[dataStr].push(s);
+                      });
+                      
+                      const diasOrdenados = Object.keys(diasMap).sort((a, b) => {
+                        const [da, ma, aa] = a.split('/').map(Number);
+                        const [db, mb, ab] = b.split('/').map(Number);
+                        return new Date(aa, ma - 1, da) - new Date(ab, mb - 1, db);
+                      });
+                      
+                      if (diasOrdenados.length === 0) {
+                        return <div style={{ padding: 40, textAlign: 'center', color: 'var(--text3)' }}>Nenhum equipamento em show reservado para hoje ou datas futuras.</div>;
+                      }
+                      
+                      return diasOrdenados.map(diaStr => {
+                        const showsDoDia = diasMap[diaStr];
+                        const eqIdsNoDia = [...new Set(showsDoDia.flatMap(s => s.equipamentos))];
+                        const eqsNoDia = eqIdsNoDia.map(eid => equipamentos.find(e => e.id === eid)).filter(Boolean);
+                        
+                        const porCategoria = eqsNoDia.reduce((acc, eq) => {
+                          const cat = eq.categoria || 'Outros';
+                          acc[cat] = acc[cat] || [];
+                          acc[cat].push(eq);
+                          return acc;
+                        }, {});
+                        
+                        return (
+                          <div key={diaStr} className="card" style={{ background: 'rgba(255,255,255,0.02)', borderColor: 'var(--border)' }}>
+                            <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--pink)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <CheckCircle2 size={16} /> 📅 {diaStr}
+                            </h3>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                              {Object.entries(porCategoria).map(([cat, eqs]) => (
+                                <div key={cat}>
+                                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', marginBottom: 8 }}>
+                                    {cat} ({eqs.length})
+                                  </div>
+                                  <div style={gridStyle}>
+                                    {eqs.map(eq => (
+                                      <DraggableEquip 
+                                        key={eq.id} 
+                                        equip={eq} 
+                                        viewMode={viewMode} 
+                                        onClick={() => setEditingEq(eq.id)} 
+                                        onEdit={(id) => setEditingEq(id)} 
+                                      />
+                                    ))}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
+                 </div>
+              ) : filtered.length === 0 ? (
+                 <div style={{ padding: 40, textAlign: 'center', color: 'var(--text3)' }}>Nenhum equipamento encontrado.</div>
+              ) : (
+                 <div style={gridStyle}>
+                   {filtered.map(eq => (
+                      <DraggableEquip key={eq.id} equip={eq} viewMode={viewMode} onClick={() => setEditingEq(eq.id)} onEdit={(id) => setEditingEq(id)} />
+                   ))}
+                 </div>
+              )}
+           </div>
+
         </div>
       </div>
+      
+      {/* DRAG OVERLAY */}
+      <DragOverlay dropAnimation={null}>
+        {activeDragItem ? (
+          <div style={{ background: 'var(--blue)', color: '#fff', padding: '8px 16px', borderRadius: 8, fontWeight: 700, boxShadow: '0 4px 12px rgba(0,0,0,0.5)' }}>
+            Mover {activeDragItem.id}
+          </div>
+        ) : null}
+      </DragOverlay>
 
-      {/* ── DUAS COLUNAS ── */}
-      <div style={{
-        flex: 1, minHeight: 0,
-        display: 'grid', gridTemplateColumns: '1fr 1fr',
-        border: '1px solid var(--border)', borderTop: 'none',
-        borderRadius: '0 0 12px 12px',
-        overflow: 'hidden',
-        background: 'var(--surface)',
-      }}>
-        {['C01', 'C02'].map((casaId, idx) => {
-          const casa = CASAS_CONFIG[casaId];
-          const casaItems = getItemsByCasa(casaId);
-          const totalCasa = casaItems.length;
-          const temAlerta = casaItems.some(e => e.status_saude === '🔴');
-
-          return (
-            <div key={casaId} style={{
-              display: 'flex', flexDirection: 'column', height: '100%',
-              borderRight: idx === 0 ? '1px solid var(--border)' : 'none',
-              overflow: 'hidden',
-            }}>
-              {/* Header da casa — fixo */}
-              <div style={{
-                flexShrink: 0, padding: '12px 16px',
-                background: casa.bg,
-                borderBottom: `1px solid ${casa.border}`,
-                display: 'flex', alignItems: 'center', gap: 10,
-              }}>
-                <div style={{
-                  width: 10, height: 10, borderRadius: '50%',
-                  background: casa.cor, boxShadow: `0 0 8px ${casa.cor}`,
-                }} />
-                <span style={{ fontWeight: 700, fontSize: 14, color: casa.cor }}>{casa.nome}</span>
-                <span style={{
-                  marginLeft: 'auto', fontSize: 11, fontWeight: 600,
-                  background: temAlerta ? 'rgba(255,70,70,0.15)' : 'rgba(255,255,255,0.06)',
-                  color: temAlerta ? '#ff5050' : 'var(--text3)',
-                  padding: '2px 8px', borderRadius: 10,
-                }}>
-                  {totalCasa} {totalCasa === 1 ? 'item' : 'itens'}
-                </span>
-              </div>
-
-              {/* Conteúdo rolável */}
-              <div style={{ flex: 1, overflowY: 'auto', padding: '0 0 12px 0' }}>
-                {totalCasa === 0 ? (
-                  <div style={{ padding: 40, textAlign: 'center', color: 'var(--text3)', fontSize: 13 }}>
-                    {search ? 'Nenhum resultado.' : 'Nenhum item aqui.'}
-                  </div>
-                ) : (
-                  GRUPOS_INVENTARIO.map(grupo => {
-                    // Aplica ordem local do DnD se existir
-                    const rawItems = sortItems(casaItems.filter(e => grupo.categorias.includes(e.categoria)));
-                    const ordemCasa = ordemLocal[casaId];
-                    const grupoItems = ordemCasa
-                      ? [...rawItems].sort((a, b) => {
-                          const ai = ordemCasa.indexOf(a.id);
-                          const bi = ordemCasa.indexOf(b.id);
-                          if (ai === -1 && bi === -1) return 0;
-                          if (ai === -1) return 1;
-                          if (bi === -1) return -1;
-                          return ai - bi;
-                        })
-                      : rawItems;
-                    if (grupoItems.length === 0) return null;
-                    return (
-                      <div key={grupo.id}>
-                        {/* Separador de categoria */}
-                        <div style={{
-                          fontSize: 10, fontWeight: 700, color: 'var(--text3)',
-                          textTransform: 'uppercase', letterSpacing: '0.8px',
-                          padding: '10px 16px 4px 16px',
-                          borderBottom: '1px solid var(--border)',
-                          marginTop: 8,
-                        }}>
-                          {grupo.nome}
-                          {editMode && <span style={{ color: 'var(--pink)', marginLeft: 6, fontSize: 9 }}>arraste para reordenar</span>}
-                        </div>
-
-                        {/* Itens com DnD */}
-                        <DndContext
-                          sensors={sensors}
-                          collisionDetection={closestCenter}
-                          onDragEnd={(e) => handleDragEnd(casaId, e)}
-                        >
-                          <SortableContext items={grupoItems.map(e => e.id)} strategy={verticalListSortingStrategy}>
-                            {grupoItems.map(eq => (
-                              <SortableEqItem
-                                key={eq.id}
-                                eq={eq}
-                                editMode={editMode}
-                                onClick={setEditingEq}
-                              />
-                            ))}
-                          </SortableContext>
-                        </DndContext>
-
-                        {/* Bloco antigo removido — agora substituído por SortableEqItem */}
-                        {false && grupoItems.map(eq => {
-                          const sConf = SAUDE_CONFIG[eq.status_saude] || SAUDE_CONFIG['⚪'];
-                          return (
-                            <div
-                              key={eq.id}
-                              onClick={() => setEditingEq(eq)}
-                              style={{
-                                display: 'grid',
-                                gridTemplateColumns: '36px 1fr auto',
-                                gap: 10, padding: '8px 16px',
-                                cursor: 'pointer', alignItems: 'center',
-                                transition: 'background 0.15s',
-                              }}
-                              onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.04)'}
-                              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-                            >
-                              {/* Thumbnail */}
-                              <div style={{
-                                width: 36, height: 36, borderRadius: 6, flexShrink: 0,
-                                background: eq.foto_equipamento ? 'transparent' : 'rgba(255,255,255,0.05)',
-                                border: '1px solid var(--border)',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                overflow: 'hidden',
-                              }}>
-                                {eq.foto_equipamento
-                                  ? <img src={eq.foto_equipamento} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                  : <Image size={14} color="var(--text3)" />
-                                }
-                              </div>
-
-                              {/* Nome + ID */}
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{
-                                  fontSize: 13, fontWeight: 600,
-                                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                                }}>
-                                  {eq.nome_modelo}
-                                </div>
-                                <code style={{ fontSize: 10, color: 'var(--text3)' }}>{eq.id}</code>
-                              </div>
-
-                              {/* Status badge */}
-                              <div style={{
-                                display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0,
-                                background: sConf.bg, border: `1px solid ${sConf.border}`,
-                                color: sConf.color, padding: '3px 8px', borderRadius: 8,
-                                fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
-                              }}>
-                                <span style={{
-                                  width: 6, height: 6, borderRadius: '50%',
-                                  background: sConf.dot, boxShadow: `0 0 6px ${sConf.dot}`,
-                                  flexShrink: 0,
-                                }} />
-                                {sConf.label}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* ── MODAIS ── */}
-      {editingEq && editingEq !== 'new' && (
-        <EditEqModal
-          eq={editingEq}
+      {/* MODALS */}
+      {editingEq && (
+        <EquipModal
+          equipId={editingEq === 'new' ? null : editingEq}
           onClose={() => setEditingEq(null)}
-          onSave={(updated, saudeChanged, locChanged) => {
-            if (saudeChanged) updateSaude(updated.id, updated.status_saude, updated.descricao_dano, null, 'Operador');
-            if (locChanged) moverEquipamento(updated.id, updated.localizacao_atual, updated.justificativa_mov, 'Operador');
-            updateEquipamento(updated);
-            setEditingEq(null);
-            setToast({ message: `${updated.nome_modelo} atualizado.`, type: 'success' });
-          }}
-          onDelete={() => { setConfirmDeleteId(editingEq.id); setEditingEq(null); }}
-        />
-      )}
-
-      {editingEq === 'new' && (
-        <AddEqModal
-          onClose={() => setEditingEq(null)}
-          addEquipamento={eq => {
-            addEquipamento(eq, 'Operador');
-            setEditingEq(null);
-            setToast({ message: `${eq.nome_modelo} adicionado!`, type: 'success' });
-          }}
+          onDelete={(id) => setConfirmDeleteId(id)}
         />
       )}
 
       {confirmDeleteId && (
         <ConfirmModal
-          message={`Excluir "${equipamentos.find(x => x.id === confirmDeleteId)?.nome_modelo}" (${confirmDeleteId})? Ação registrada na auditoria.`}
-          onConfirm={handleDeleteConfirm}
+          message="Tem certeza que deseja excluir este equipamento?"
+          onConfirm={() => {
+            useStore.getState().removeEquipamento?.(confirmDeleteId, 'Removido pelo operador', 'Operador');
+            setConfirmDeleteId(null);
+            setEditingEq(null);
+          }}
           onCancel={() => setConfirmDeleteId(null)}
         />
       )}
 
-      {toast && <Toast {...toast} onDone={() => setToast(null)} />}
-    </div>
+    </DndContext>
   );
 }
 
-// ── Modal Adicionar ───────────────────────────────────────────────
-function AddEqModal({ onClose, addEquipamento }) {
-  const [f, setF] = useState({
-    id: '', nome_modelo: '', categoria: '', localizacao_atual: 'C01',
-    status_saude: '🟢', descricao_dano: '', foto_equipamento: '',
-  });
+// ── Modal de Cadastro/Edição ──
+function EquipModal({ equipId, onClose, onDelete }) {
+  const { equipamentos, addEquipamento, updateEquipamento, locaisSaida } = useStore();
+  const eq = equipId ? equipamentos.find(e => e.id === equipId) : null;
 
-  React.useEffect(() => {
-    const h = e => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [onClose]);
+  const [f, setF] = useState({
+    id: eq?.id || '',
+    nome_modelo: eq?.nome_modelo || '',
+    categoria: eq?.categoria || 'Câmera',
+    status_saude: eq?.status_saude || '🟢',
+    localizacao_atual: eq?.localizacao_atual || (locaisSaida[0]?.id || 'C01'),
+    descricao_dano: eq?.descricao_dano || '',
+    foto_real: eq?.foto_real || null,
+  });
 
   function handleFoto(e) {
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = ev => setF(p => ({ ...p, foto_equipamento: ev.target.result }));
+    reader.onload = ev => setF(p => ({ ...p, foto_real: ev.target.result }));
     reader.readAsDataURL(file);
   }
 
   function save() {
-    if (!f.id.trim() || !f.nome_modelo.trim() || !f.categoria) {
-      alert('ID, Modelo e Categoria são obrigatórios.');
-      return;
+    if (!f.id.trim() || !f.nome_modelo.trim()) return alert('Preencha ID e Nome');
+    if (eq) {
+      if (f.id !== eq.id && equipamentos.find(x => x.id === f.id)) return alert('Este ID já existe!');
+      updateEquipamento({ ...eq, ...f }, eq.id);
+    } else {
+      if (equipamentos.find(x => x.id === f.id)) return alert('ID já existe!');
+      addEquipamento({ ...f });
     }
-    addEquipamento({ ...f, id: f.id.toUpperCase().replace(/\s/g, '-') });
+    onClose();
   }
 
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal">
         <div className="modal-header">
-          <h3>Novo Equipamento</h3>
-          <button className="btn btn-ghost btn-icon" onClick={onClose}><X size={16} /></button>
+          <h3>{eq ? 'Editar Equipamento' : 'Novo Equipamento'}</h3>
+          <button className="btn btn-ghost btn-icon" onClick={onClose}><X size={16}/></button>
         </div>
         <div className="modal-body">
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label">ID *</label>
-              <input className="form-input" value={f.id} placeholder="CAM-04"
-                onChange={e => setF(p => ({ ...p, id: e.target.value.toUpperCase() }))} />
+          <div style={{ display: 'flex', gap: 16, marginBottom: 20 }}>
+             <div style={{ width: 64, height: 64, borderRadius: 8, background: 'var(--surface2)', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+              {f.foto_real ? <img src={f.foto_real} alt="" style={{width:'100%',height:'100%',objectFit:'cover'}} /> : getEquipCategoryIcon(f.categoria, 32)}
             </div>
-            <div className="form-group">
-              <label className="form-label">Categoria *</label>
-              <select className="form-input" value={f.categoria}
-                onChange={e => setF(p => ({ ...p, categoria: e.target.value }))}>
-                <option value="">Selecionar...</option>
-                {CATEGORIAS.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, justifyContent: 'center' }}>
+              <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', width: 'fit-content' }}>
+                <Camera size={14} /> Foto
+                <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleFoto} />
+              </label>
+              {f.foto_real && (
+                <button className="btn btn-ghost btn-sm" style={{ color: 'var(--red)', width: 'fit-content', padding: 0 }} onClick={() => setF(p => ({...p, foto_real: null}))}>
+                  Remover Foto
+                </button>
+              )}
             </div>
-          </div>
-          <div className="form-group">
-            <label className="form-label">Modelo / Nome *</label>
-            <input className="form-input" value={f.nome_modelo} placeholder="Ex: Sony FX3"
-              onChange={e => setF(p => ({ ...p, nome_modelo: e.target.value }))} />
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label">Casa Base</label>
-              <select className="form-input" value={f.localizacao_atual}
-                onChange={e => setF(p => ({ ...p, localizacao_atual: e.target.value }))}>
-                {Object.keys(CASAS).map(k => <option key={k} value={k}>{CASAS[k].nome}</option>)}
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="form-label">Status Inicial</label>
-              <select className="form-input" value={f.status_saude}
-                onChange={e => setF(p => ({ ...p, status_saude: e.target.value }))}>
-                <option value="🟢">🟢 Operante</option>
-                <option value="🟡">🟡 Avariado</option>
-                <option value="🔴">🔴 Inoperante</option>
-              </select>
-            </div>
-          </div>
-          {f.status_saude !== '🟢' && (
-            <div className="form-group">
-              <label className="form-label">Descrição do Problema</label>
-              <textarea className="form-input" rows={3} value={f.descricao_dano}
-                onChange={e => setF(p => ({ ...p, descricao_dano: e.target.value }))}
-                placeholder="Descreva o problema..." />
-            </div>
-          )}
-          <div className="form-group">
-            <label className="form-label">Foto do Equipamento</label>
-            <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', display: 'inline-flex', gap: 6 }}>
-              📷 Upload de Foto
-              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleFoto} />
-            </label>
-            {f.foto_equipamento && (
-              <img src={f.foto_equipamento} alt="" style={{
-                marginTop: 8, maxWidth: '100%', maxHeight: 140,
-                borderRadius: 8, objectFit: 'cover', display: 'block',
-              }} />
-            )}
-          </div>
-        </div>
-        <div className="modal-footer">
-          <button className="btn btn-secondary" onClick={onClose}>Cancelar</button>
-          <button className="btn btn-primary" onClick={save}>Adicionar</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Modal Editar ─────────────────────────────────────────────────
-function EditEqModal({ eq, onClose, onSave, onDelete }) {
-  const [f, setF] = useState({
-    ...eq,
-    descricao_dano: eq.descricao_dano || '',
-    justificativa_mov: '',
-    foto_equipamento: eq.foto_equipamento || '',
-  });
-
-  React.useEffect(() => {
-    const h = e => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [onClose]);
-
-  function handleFoto(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = ev => setF(p => ({ ...p, foto_equipamento: ev.target.result }));
-    reader.readAsDataURL(file);
-  }
-
-  const saudeChanged = f.status_saude !== eq.status_saude || f.descricao_dano !== (eq.descricao_dano || '');
-  const locChanged   = f.localizacao_atual !== eq.localizacao_atual;
-
-  function save() {
-    if (!f.nome_modelo.trim()) { alert('Nome do modelo é obrigatório.'); return; }
-    if (f.status_saude !== '🟢' && !f.descricao_dano.trim()) {
-      alert('Descreva o problema para status avariado ou inoperante.');
-      return;
-    }
-    if (locChanged && !f.justificativa_mov.trim()) {
-      alert('Justificativa obrigatória para movimentação manual.');
-      return;
-    }
-    onSave(f, saudeChanged, locChanged);
-  }
-
-  const sConf = SAUDE_CONFIG[f.status_saude] || SAUDE_CONFIG['⚪'];
-
-  return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal modal-lg">
-        <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <code style={{
-              background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)',
-              padding: '3px 8px', borderRadius: 6, fontSize: 13, fontWeight: 700,
-            }}>{eq.id}</code>
-            <h3 style={{ fontSize: 15 }}>{eq.nome_modelo}</h3>
-          </div>
-          <button className="btn btn-ghost btn-icon" onClick={onClose}><X size={16} /></button>
-        </div>
-        <div className="modal-body">
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px',
-            background: sConf.bg, border: `1px solid ${sConf.border}`,
-            borderRadius: 10, marginBottom: 20,
-          }}>
-            <span style={{ width: 10, height: 10, borderRadius: '50%', background: sConf.dot, boxShadow: `0 0 8px ${sConf.dot}`, flexShrink: 0 }} />
-            <span style={{ color: sConf.color, fontWeight: 700, fontSize: 13 }}>Status: {sConf.label}</span>
-            <span style={{ color: 'var(--text3)', fontSize: 12, marginLeft: 'auto' }}>
-              Em: {CASAS[eq.localizacao_atual]?.nome || eq.localizacao_atual}
-            </span>
           </div>
 
           <div className="form-row">
             <div className="form-group">
-              <label className="form-label">Modelo</label>
-              <input className="form-input" value={f.nome_modelo}
-                onChange={e => setF(p => ({ ...p, nome_modelo: e.target.value }))} />
+              <label className="form-label">Código (ID) *</label>
+              <input className="form-input" value={f.id} onChange={e=>setF(p=>({...p,id:e.target.value.toUpperCase()}))} />
             </div>
+            <div className="form-group">
+              <label className="form-label">Modelo *</label>
+              <input className="form-input" value={f.nome_modelo} onChange={e=>setF(p=>({...p,nome_modelo:e.target.value}))} />
+            </div>
+          </div>
+          <div className="form-row">
             <div className="form-group">
               <label className="form-label">Categoria</label>
-              <select className="form-input" value={f.categoria}
-                onChange={e => setF(p => ({ ...p, categoria: e.target.value }))}>
-                {CATEGORIAS.map(c => <option key={c} value={c}>{c}</option>)}
+              <select className="form-input" value={f.categoria} onChange={e=>setF(p=>({...p,categoria:e.target.value}))}>
+                <option value="Câmera">Câmera</option>
+                <option value="Lente">Lente</option>
+                <option value="Tripé">Tripé</option>
+                <option value="Gravador">Gravador</option>
+                <option value="Microfone">Microfone</option>
+                <option value="Memória">Memória</option>
+                <option value="Bateria">Bateria</option>
+                <option value="Cabo">Cabo</option>
+                <option value="Iluminação">Iluminação</option>
+                <option value="Monitor">Monitor</option>
+                <option value="Acessório">Acessório</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Local Inicial</label>
+              <select className="form-input" value={f.localizacao_atual} disabled={!!eq} onChange={e=>setF(p=>({...p,localizacao_atual:e.target.value}))}>
+                {locaisSaida.map(l => <option key={l.id} value={l.id}>{l.nome}</option>)}
               </select>
             </div>
           </div>
-
           <div className="form-group">
-            <label className="form-label">Status de Saúde</label>
-            <select className="form-input" value={f.status_saude}
-              onChange={e => setF(p => ({ ...p, status_saude: e.target.value }))}>
-              <option value="🟢">🟢 Operante</option>
-              <option value="🟡">🟡 Avariado</option>
-              <option value="🔴">🔴 Inoperante</option>
-            </select>
+             <label className="form-label">Saúde</label>
+             <div style={{ display: 'flex', gap: 10 }}>
+               {['🟢','🟡','🔴'].map(s => (
+                  <button key={s} className={`btn ${f.status_saude === s ? 'btn-secondary' : 'btn-ghost'}`} onClick={() => setF(p => ({...p, status_saude: s}))}>
+                    <HealthBadge status={s} />
+                  </button>
+               ))}
+             </div>
           </div>
-
-          {f.status_saude !== '🟢' && (
-            <div className="form-group">
-              <label className="form-label">Descrição do Problema *</label>
-              <textarea className="form-input" rows={3} value={f.descricao_dano}
-                onChange={e => setF(p => ({ ...p, descricao_dano: e.target.value }))}
-                placeholder="Descreva o problema..." />
-            </div>
-          )}
-
           <div className="form-group">
-            <label className="form-label">Local Atual</label>
-            <select className="form-input" value={f.localizacao_atual}
-              onChange={e => setF(p => ({ ...p, localizacao_atual: e.target.value }))}>
-              {Object.keys(CASAS).map(k => <option key={k} value={k}>{CASAS[k].nome}</option>)}
-            </select>
-          </div>
-
-          {locChanged && (
-            <div className="form-group">
-              <label className="form-label">Justificativa da Movimentação *</label>
-              <input className="form-input" value={f.justificativa_mov}
-                onChange={e => setF(p => ({ ...p, justificativa_mov: e.target.value }))}
-                placeholder="Ex: Empréstimo temporário" />
-            </div>
-          )}
-
-          <div className="form-group">
-            <label className="form-label">Foto do Equipamento</label>
-            <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', display: 'inline-flex', gap: 6 }}>
-              📷 Alterar Foto
-              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleFoto} />
-            </label>
-            {f.foto_equipamento && (
-              <div style={{ marginTop: 8, position: 'relative', display: 'inline-block' }}>
-                <img src={f.foto_equipamento} alt="" style={{
-                  maxWidth: '100%', maxHeight: 140, borderRadius: 8,
-                  objectFit: 'cover', display: 'block',
-                }} />
-                <button onClick={() => setF(p => ({ ...p, foto_equipamento: '' }))}
-                  className="btn btn-ghost btn-sm btn-icon"
-                  style={{ position: 'absolute', top: 4, right: 4, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}>
-                  <X size={12} />
-                </button>
-              </div>
-            )}
+            <label className="form-label">Observações / Avarias</label>
+            <textarea className="form-input" style={{ minHeight: 60, resize: 'vertical' }} value={f.descricao_dano || ''} onChange={e=>setF(p=>({...p,descricao_dano:e.target.value}))} placeholder="Anotações sobre riscos, botões frouxos, itens ausentes..." />
           </div>
         </div>
-        <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
-          <button className="btn btn-danger" onClick={onDelete}>
-            <Trash2 size={14} /> Excluir
-          </button>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-secondary" onClick={onClose}>Cancelar</button>
+        <div className="modal-footer" style={{ justifyContent: eq ? 'space-between' : 'flex-end' }}>
+          {eq && <button className="btn btn-ghost" style={{color:'var(--red)'}} onClick={()=>onDelete(eq.id)}>Excluir</button>}
+          <div className="flex-gap">
+            <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
             <button className="btn btn-primary" onClick={save}>Salvar</button>
           </div>
         </div>

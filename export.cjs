@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const out = 'codigo_completo_v29.md';
+const out = 'Site Trombiny 20.05.26 - versão 1.md';
 if (fs.existsSync(out)) fs.unlinkSync(out);
 const exts = ['.js', '.jsx', '.css', '.html'];
 function walk(dir) {

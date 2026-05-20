@@ -1,9 +1,33 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import useStore from '../store/useStore';
-import { Settings, Lock, LogOut, CalendarCheck, AlertCircle } from 'lucide-react';
+import { Settings, Lock, LogOut, AlertCircle } from 'lucide-react';
 import { useGoogleLogin, googleLogout } from '@react-oauth/google';
 import { GOOGLE_CONFIGURED } from '../config/maps';
 import Toast from './shared/Toast';
+import { ProfessionalBadge } from './ProfessionalSelector';
+
+function HeaderClock() {
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  
+  const diasStr = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  const diaSemana = diasStr[now.getDay()];
+  const dia = String(now.getDate()).padStart(2, '0');
+  const mes = String(now.getMonth() + 1).padStart(2, '0');
+  const ano = now.getFullYear();
+  const horas = String(now.getHours()).padStart(2, '0');
+  const minutos = String(now.getMinutes()).padStart(2, '0');
+  
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text)', letterSpacing: 1 }}>{horas}:{minutos}</div>
+      <div style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: 1, marginTop: 2 }}>{diaSemana} · {dia}/{mes}/{ano}</div>
+    </div>
+  );
+}
 
 export default function TopBar({ editMode, setEditMode }) {
   const { googleUser, setGoogleUser, logoutGoogle } = useStore();
@@ -51,23 +75,16 @@ export default function TopBar({ editMode, setEditMode }) {
   }
 
   return (
-    <div className="topbar">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <button
-          className={`btn btn-sm ${editMode ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setEditMode(!editMode)}
-        >
-          {editMode ? <Lock size={14} /> : <Settings size={14} />}
-          {editMode ? 'Salvar Layout' : 'Editar Layout'}
-        </button>
-        {editMode && (
-          <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-            Arraste os itens para reorganizar
-          </span>
-        )}
+    <div className="topbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+        <ProfessionalBadge />
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
+        <HeaderClock />
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, justifyContent: 'flex-end' }}>
         {googleUser ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{
