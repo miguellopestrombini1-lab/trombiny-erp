@@ -7,4 +7,4 @@ Site (React 19 + Vite + Zustand) para controlar equipamentos, shows, equipe e te
 - Os dados ficam só no navegador de cada pessoa (localStorage `trombiny-storage-v2`): nada é compartilhado entre aparelhos.
 - Google Agenda em `src/hooks/useGoogleCalendar.js`; chaves em `.env` (modelo em `.env.example`).
 - Merge na `main` publica na Vercel (produção): combinar com o Miguel antes.
-- Repositório público em 01/01/2027: não colocar endereço, telefone ou chave.
+- Não colocar endereço, telefone ou chave no código.
